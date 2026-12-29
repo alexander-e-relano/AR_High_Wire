@@ -83,6 +83,7 @@
         stage = mod.createStage(canvas, quality);
         audio = audioMod.createAudio();
         window.highWireQuality = quality;
+        window.highWirePerf = () => stage?.perf?.();
     }
 
     function defaultQuality() {
@@ -121,12 +122,18 @@
         const gauge = document.getElementById("balance");
         if (needle && me) {
             const lean = Math.max(-1.2, Math.min(1.2, me.lean || 0));
-            needle.style.transform = "translateX(" + (lean * 70) + "px)";
-            needle.style.background = Math.abs(lean) >= (snap.wobbleAt || 0.45) ? "#ffb040" : "#f0d7a8";
+            needle.style.transform = "rotate(" + (lean * 58) + "deg)";
+            needle.style.background = Math.abs(lean) >= (snap.wobbleAt || 0.45) ? "#ffb040" : "#fff4d4";
             gauge?.classList.toggle("wobble", !!me.wobbling);
         }
         const prog = document.getElementById("rope-progress");
         if (prog && me) prog.style.width = Math.round(Math.max(0, Math.min(1, me.x)) * 100) + "%";
+        (snap.walkers || []).forEach(walker => {
+            const mark = document.getElementById("mark-" + walker.id);
+            if (!mark) return;
+            mark.style.left = Math.round(Math.max(0, Math.min(1, walker.x)) * 100) + "%";
+            mark.hidden = walker.mood === "eliminated";
+        });
         const board = document.getElementById("board");
         if (board) {
             board.innerHTML = (snap.hud.board || []).map(row => {

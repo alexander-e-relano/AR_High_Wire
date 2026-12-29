@@ -102,24 +102,33 @@
     else if (_screen == "play")
     {
         <div class="hud" id="hud">
-            <div class="board" id="board"></div>
+            <div class="board ticket" id="board"></div>
             <div class="timer" id="timer">1:00</div>
-            <div class="abilities">
-                <div><span>Stage</span><strong id="stage-label">1</strong></div>
-                <div><span>Tries</span><strong id="tries">3</strong></div>
-                <div><span>Gold</span><strong id="gold">0</strong></div>
-                <div><span>Combo</span><strong id="combo">0</strong></div>
-                <div><span>Haste</span><strong id="haste">—</strong></div>
+            <div class="abilities ticket">
+                <div><i class="ico ico-stage"></i><span>Stage</span><strong id="stage-label">1</strong></div>
+                <div><i class="ico ico-tries"></i><span>Tries</span><strong id="tries">3</strong></div>
+                <div><i class="ico ico-gold"></i><span>Gold</span><strong id="gold">0</strong></div>
+                <div><i class="ico ico-combo"></i><span>Combo</span><strong id="combo">0</strong></div>
+                <div><i class="ico ico-haste"></i><span>Haste</span><strong id="haste">—</strong></div>
                 <div hidden><span>Shield</span><strong id="shield">Ready</strong></div>
             </div>
-            <div class="balance" id="balance"><i id="balance-needle"></i><span>Lean</span></div>
-            <div class="rope-progress"><i id="rope-progress"></i></div>
-            <p class="hint" id="hint">A/D walk · hold arrows to lean · Q/S hop</p>
+            <div class="balance ticket" id="balance">
+                <div class="dial"><i id="balance-needle"></i></div>
+                <span>Lean</span>
+            </div>
+            <div class="rope-progress ticket">
+                <i id="rope-progress"></i>
+                <b class="mark" id="mark-0"></b>
+                <b class="mark" id="mark-1"></b>
+                <b class="mark" id="mark-2"></b>
+                <b class="mark" id="mark-3"></b>
+            </div>
+            <p class="hint ticket" id="hint">A/D walk · hold arrows to lean · Q/S hop</p>
             <div class="ability-bar" id="ability-bar">
-                <div class="slot" id="ability-hop"><span>Q</span><strong>Hop</strong><i class="sweep"></i></div>
-                <div class="slot" id="ability-shield"><span>W</span><strong>Shield</strong><i class="sweep"></i></div>
-                <div class="slot" id="ability-dash"><span>E</span><strong>Dash</strong><i class="sweep"></i></div>
-                <div class="slot" id="ability-encore"><span>R</span><strong>Encore</strong><i class="sweep"></i></div>
+                <div class="slot" id="ability-hop"><b class="key">Q</b><i class="ico ico-hop"></i><strong>Hop</strong><i class="sweep"></i></div>
+                <div class="slot" id="ability-shield"><b class="key">W</b><i class="ico ico-shield"></i><strong>Shield</strong><i class="sweep"></i></div>
+                <div class="slot" id="ability-dash"><b class="key">E</b><i class="ico ico-dash"></i><strong>Dash</strong><i class="sweep"></i></div>
+                <div class="slot" id="ability-encore"><b class="key">R</b><i class="ico ico-encore"></i><strong>Encore</strong><i class="sweep"></i></div>
             </div>
         </div>
         <div class="touch" id="touch" hidden="@(!_showTouch && !_touchLikely)">
