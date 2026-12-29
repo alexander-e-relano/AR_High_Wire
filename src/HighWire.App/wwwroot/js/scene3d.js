@@ -189,22 +189,27 @@ export function createStage(canvas, quality) {
     });
 
     const ropeMat = toon(0xfff6d0, { emissive: 0xc88820, emissiveIntensity: 0.55 });
-    const ropeOutlineMat = new THREE.MeshBasicMaterial({ color: 0x2a1030 });
     for (let lane = 0; lane < 4; lane++) {
-        const rope = new THREE.Mesh(ropeGeometry(lane, null), ropeMat);
-        const hull = new THREE.Mesh(ropeGeometry(lane, null, 0.1), ropeOutlineMat);
-        scene.add(hull, rope);
+        const rope = new THREE.Mesh(ropeGeometry(lane, null, 0.095), ropeMat);
+        scene.add(rope);
     }
-    const ropeDips = [0, 1, 2, 3].map(() => {
-        const dip = new THREE.Mesh(
-            new THREE.SphereGeometry(0.28, 8, 6),
-            toon(0xffe7a8, { emissive: 0x8a5810, emissiveIntensity: 0.35 })
-        );
-        dip.scale.set(3.1, 0.7, 1.05);
-        dip.visible = false;
-        scene.add(dip);
-        return dip;
-    });
+    const ropeDips = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(0.28, 8, 6),
+        toon(0xffe7a8, { emissive: 0x8a5810, emissiveIntensity: 0.35 }),
+        4
+    );
+    ropeDips.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    ropeDips.frustumCulled = false;
+    scene.add(ropeDips);
+    const dipDummy = new THREE.Object3D();
+    function setDip(id, visible, x, y, z, lean) {
+        if (!visible) dipDummy.scale.set(0, 0, 0);
+        else dipDummy.scale.set(4.2, 1.05 + Math.abs(lean || 0) * 0.4, 1.25);
+        dipDummy.position.set(x, y, z);
+        dipDummy.updateMatrix();
+        ropeDips.setMatrixAt(id, dipDummy.matrix);
+        ropeDips.instanceMatrix.needsUpdate = true;
+    }
 
     const daggerPool = [];
     const coinPool = [];
@@ -368,7 +373,7 @@ export function createStage(canvas, quality) {
         });
         laneLights.forEach(m => { m.material.opacity = 0; });
         dashMark.visible = false;
-        ropeDips.forEach(d => { d.visible = false; });
+        for (let i = 0; i < 4; i++) setDip(i, false, 0, 0, 0, 0);
     }
 
     function updateActors(snap, dt) {
@@ -377,7 +382,10 @@ export function createStage(canvas, quality) {
             if (!rig) continue;
             const gone = walker.mood === "eliminated";
             rig.group.visible = !gone;
-            if (gone) continue;
+            if (gone) {
+                setDip(walker.id, false, 0, 0, 0, 0);
+                continue;
+            }
             const falling = walker.mood === "falling";
             let y = sag(Math.max(0, Math.min(1, walker.x))) + 0.02;
             if (walker.air > 0) y += Math.sin(walker.air * Math.PI) * 1.45;
@@ -389,17 +397,16 @@ export function createStage(canvas, quality) {
             rig.group.position.set(worldX(walker.x), y, laneZ(walker.lane));
             poseWalker(rig, walker, dt, walker.id);
             if (rig.gauge && walker.player) updateGauge(rig.gauge, walker, snap);
-            const dip = ropeDips[walker.id];
-            if (dip && walker.mood !== "falling" && walker.mood !== "eliminated" && walker.mood !== "jumping") {
-                dip.visible = true;
-                dip.position.set(worldX(walker.x), sag(Math.max(0, Math.min(1, walker.x))) - 0.2, laneZ(walker.lane));
-                dip.scale.y = 0.7 + Math.abs(walker.lean || 0) * 0.35;
-            } else if (dip) dip.visible = false;
+            const onRope = walker.mood !== "falling" && walker.mood !== "eliminated" && walker.mood !== "jumping";
+            setDip(
+                walker.id,
+                onRope,
+                worldX(walker.x),
+                sag(Math.max(0, Math.min(1, walker.x))) - 0.28,
+                laneZ(walker.lane),
+                walker.lean
+            );
         }
-        ropeDips.forEach((dip, i) => {
-            const walker = (snap.walkers || []).find(w => w.id === i);
-            if (!walker || walker.mood === "falling" || walker.mood === "eliminated" || walker.mood === "jumping") dip.visible = false;
-        });
 
         const daggers = snap.daggers || [];
         syncPool(daggerPool, daggers.length, makeDagger);
@@ -497,7 +504,6 @@ export function createStage(canvas, quality) {
                 new THREE.BoxGeometry(1, 0.12, 0.28),
                 toon(0xff7a3a, { emissive: 0xaa3010, emissiveIntensity: 0.8 })
             );
-            outlined(mesh, 1.12);
             scene.add(mesh);
             frayMarks.push(mesh);
         }
@@ -702,7 +708,7 @@ function buildWorld(scene, tex, low) {
     scene.userData.bulbs = bulbs.mesh;
 
     const crowd = makeCrowd(low);
-    scene.add(crowd.torsos, crowd.heads, crowd.arms);
+    scene.add(crowd.torsos, crowd.heads, crowd.arms, crowd.hair);
 
     const pennants = makePennants(low);
     scene.add(pennants.mesh);
@@ -824,7 +830,7 @@ function makeValance() {
         new THREE.ShapeGeometry(shape),
         toon(0xffd24a, { side: THREE.DoubleSide, emissive: 0x6a3a00, emissiveIntensity: 0.2 })
     );
-    cloth.position.set(0, 15.15, 12.4);
+    cloth.position.set(0, 14.35, 12.4);
     group.add(cloth);
     const tassels = new THREE.InstancedMesh(
         new THREE.ConeGeometry(0.08, 0.38, 5),
@@ -834,7 +840,7 @@ function makeValance() {
     const dummy = new THREE.Object3D();
     for (let i = 0; i < scallops; i++) {
         const x = -width / 2 + ((i + 0.5) / scallops) * width;
-        dummy.position.set(x, 13.95, 12.4);
+        dummy.position.set(x, 13.15, 12.4);
         dummy.rotation.x = Math.PI;
         dummy.updateMatrix();
         tassels.setMatrixAt(i, dummy.matrix);
@@ -1228,16 +1234,19 @@ function makePennants(low) {
 
 function makeCrowd(low) {
     const count = low ? 36 : 80;
-    const torsos = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.24, 0.5, 3, 6), toon(0xffffff), count);
-    const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 7, 6), toon(0xffffff), count);
-    const arms = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.07, 0.34, 2, 5), toon(0xffffff), count * 2);
+    const torsos = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.28, 0.58, 3, 6), toon(0xffffff), count);
+    const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.24, 8, 6), toon(0xffffff), count);
+    const hair = new THREE.InstancedMesh(new THREE.SphereGeometry(0.25, 7, 5), toon(0xffffff), count);
+    const arms = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.08, 0.42, 2, 5), toon(0xffffff), count * 2);
     torsos.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     heads.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    hair.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     arms.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
     const dummy = new THREE.Object3D();
     const seats = [];
     const shirts = [0xff3b6b, 0x3ec6ff, 0xffe27a, 0xc084fc, 0x7dffb3, 0xff8a3a, 0xfff1d0];
     const skins = [0xffd7b0, 0xe0b080, 0xc48a62, 0x8d5a3c, 0xf0c8a0];
+    const hairs = [0x2a1830, 0x6a3020, 0xf0d080, 0x1a1020, 0xc45a38, 0x3a2418];
     for (let i = 0; i < count; i++) {
         const side = i % 2 === 0 ? -1 : 1;
         const tier = Math.floor((i / 2) / 10) % 4;
@@ -1251,27 +1260,32 @@ function makeCrowd(low) {
         });
         torsos.setColorAt(i, new THREE.Color(shirts[i % shirts.length]));
         heads.setColorAt(i, new THREE.Color(skins[i % skins.length]));
+        hair.setColorAt(i, new THREE.Color(hairs[i % hairs.length]));
         arms.setColorAt(i * 2, new THREE.Color(skins[i % skins.length]));
         arms.setColorAt(i * 2 + 1, new THREE.Color(skins[i % skins.length]));
     }
     return {
-        torsos, heads, arms,
+        torsos, heads, arms, hair,
         update(time, mood) {
             seats.forEach((seat, i) => {
                 const cheer = mood > 0.2 || Math.sin(time * 1.7 + i) > 0.82;
                 const bounce = Math.sin(time * 3 + i) * (0.03 + mood * 0.12);
                 dummy.position.set(seat.x, seat.y + bounce, seat.z);
                 dummy.rotation.set(0, seat.z > 0 ? Math.PI : 0, 0);
-                dummy.scale.setScalar(1.9);
+                dummy.scale.setScalar(2.35);
                 dummy.updateMatrix();
                 torsos.setMatrixAt(i, dummy.matrix);
-                dummy.position.y += 0.62;
+                dummy.position.y += 0.78;
                 dummy.updateMatrix();
                 heads.setMatrixAt(i, dummy.matrix);
+                dummy.position.y += 0.1;
+                dummy.scale.set(2.4, 1.5, 2.4);
+                dummy.updateMatrix();
+                hair.setMatrixAt(i, dummy.matrix);
                 for (const side of [-1, 1]) {
-                    dummy.position.set(seat.x + side * 0.48, seat.y + 0.42 + (cheer ? 0.55 : 0.1) + bounce, seat.z);
-                    dummy.rotation.set(cheer ? -2.4 : -0.8, 0, side * 0.7);
-                    dummy.scale.setScalar(1.8);
+                    dummy.position.set(seat.x + side * 0.62, seat.y + 0.55 + (cheer ? 0.7 : 0.18) + bounce, seat.z);
+                    dummy.rotation.set(cheer ? -2.5 : -1.05, 0, side * 0.85);
+                    dummy.scale.setScalar(2.15);
                     dummy.updateMatrix();
                     arms.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), dummy.matrix);
                 }
@@ -1279,6 +1293,7 @@ function makeCrowd(low) {
             torsos.instanceMatrix.needsUpdate = true;
             heads.instanceMatrix.needsUpdate = true;
             arms.instanceMatrix.needsUpdate = true;
+            hair.instanceMatrix.needsUpdate = true;
         }
     };
 }
@@ -1347,7 +1362,6 @@ function makeLauncher(lane, z, low) {
     group.scale.setScalar(1.85);
     group.userData.lane = lane;
     carriage.castShadow = !low;
-    outlined(barrel, 1.08);
     function setWind(amount, time) {
         bulbs.forEach((bulb, i) => {
             const on = amount > 0.3 && ((Math.floor(time * 10) + i) % 2 === 0 || amount > 0.8);
@@ -1375,7 +1389,7 @@ function makeWalker(index) {
     head.castShadow = true;
     const legL = limb(cloth, -0.12);
     const legR = limb(cloth, 0.12);
-    const footL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.26), shoe);
+    const footL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.32), shoe);
     const footR = footL.clone();
     footL.position.set(-0.12, 0.04, 0.04);
     footR.position.set(0.12, 0.04, 0.04);
@@ -1463,8 +1477,8 @@ function makeWalker(index) {
     gauge.visible = index === 0;
     group.add(gauge);
 
-    [torso, head, pole].forEach(mesh => outlined(mesh, 1.08));
-    group.scale.setScalar(2.7);
+    if (index === 0) [torso, head, pole].forEach(mesh => outlined(mesh, 1.08));
+    group.scale.setScalar(2.95);
     return { group, legL, legR, armL, armR, shield, flash, haste, shieldIcon, ring, cape, scarf, gauge, pole, mouth, eyeL, eyeR, wobble: 0, grin: 0, pendingLand: false };
 }
 
@@ -1561,7 +1575,6 @@ function makeDagger() {
     trail.position.x = 1.02;
     trail.userData.skipOutline = true;
     group.add(tip, blade, guard, hilt, trail);
-    outlined(blade, 1.12);
     group.scale.setScalar(1.55);
     return group;
 }
@@ -1572,7 +1585,6 @@ function makeCoin() {
         toon(0xffe27a, { emissive: 0x8a5a10, emissiveIntensity: 0.55 })
     );
     mesh.rotation.x = Math.PI / 2;
-    outlined(mesh, 1.12);
     return mesh;
 }
 
@@ -1586,7 +1598,6 @@ function makeRune(kind) {
         })
     );
     group.add(gem);
-    outlined(gem, 1.12);
     return group;
 }
 
@@ -1608,7 +1619,6 @@ function makePendulum() {
     arc.position.y = -2.7;
     arc.userData.skipOutline = true;
     group.add(pivot, rod, blade, arc);
-    outlined(blade, 1.1);
     group.userData.arc = arc;
     group.userData.blade = blade;
     group.scale.setScalar(1.45);
