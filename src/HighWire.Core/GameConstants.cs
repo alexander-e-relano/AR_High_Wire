@@ -44,6 +44,8 @@ public static class GameConstants
     public const int HasteTicks = 180;
     public const float HasteSpeed = 1.4f;
     public const int WardShieldTicks = 90;
+    public const int SteadyTicks = 180;
+    public const int InputBufferTicks = 8;
 
     public const float BumpRadius = 0.03f;
     public const float BumpPush = 0.024f;

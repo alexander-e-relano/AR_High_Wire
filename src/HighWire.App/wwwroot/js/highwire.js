@@ -2,6 +2,10 @@
     const keys = new Set();
     const held = { left: false, right: false };
     let taps = { up: false, down: false, shield: false, dash: false, encore: false };
+    const heldLean = { left: false, right: false };
+    let stageIndex = 1;
+    let difficulty = 1;
+    let daily = false;
     let running = false;
     let paused = false;
     let raf = 0;
@@ -22,6 +26,40 @@
     let loopId = 0;
 
     const STEP = 1000 / 60;
+
+    function readProgress() {
+        try {
+            const parsed = JSON.parse(localStorage.getItem("highwire-progress") || "{}");
+            return {
+                unlock: parsed.unlock || 1,
+                difficulty: parsed.difficulty ?? 1,
+                stars: parsed.stars || {},
+                best: parsed.best || {},
+                awards: parsed.awards || []
+            };
+        } catch {
+            return { unlock: 1, difficulty: 1, stars: {}, best: {}, awards: [] };
+        }
+    }
+
+    function unlock(progress, id) {
+        if (!progress.awards.includes(id)) progress.awards.push(id);
+    }
+
+    function dailySeed() {
+        const now = new Date();
+        return now.getUTCFullYear() * 10000 + (now.getUTCMonth() + 1) * 100 + now.getUTCDate();
+    }
+
+    function showStageIntro() {
+        const el = document.getElementById("stage-intro");
+        if (!el) return;
+        const names = ["", "Calm span", "Gust line", "Swaying ropes", "Pendulum run", "Finale"];
+        const twists = ["", "Blades and a gentle lean.", "Gusts push after the flags rise.", "The ropes sway on a fixed rhythm.", "Pendulums mark, then strike.", "Every hazard, all at once."];
+        el.hidden = false;
+        el.textContent = "Stage " + stageIndex + " · " + names[stageIndex] + " — " + twists[stageIndex];
+        setTimeout(() => { el.hidden = true; }, 1600);
+    }
 
     function readBest() {
         try { return JSON.parse(localStorage.getItem("highwire-best") || "{}"); }
@@ -74,6 +112,20 @@
         setAbility("ability-encore", snap.hud.encoreReady ? "Encore" : "Spent", snap.hud.encoreReady, snap.hud.encoreReady ? 0 : 1, 1);
         const haste = document.getElementById("haste");
         if (haste) haste.textContent = snap.hud.haste > 0 ? snap.hud.haste.toFixed(1) + "s" : "—";
+        const me = (snap.walkers || []).find(w => w.player);
+        const combo = document.getElementById("combo");
+        if (combo) combo.textContent = String(me?.combo || 0);
+        const stageLabel = document.getElementById("stage-label");
+        if (stageLabel) stageLabel.textContent = (snap.stageName || "Stage") + " · " + (snap.difficulty || "");
+        const needle = document.getElementById("balance-needle");
+        const gauge = document.getElementById("balance");
+        if (needle && me) {
+            const lean = Math.max(-1.2, Math.min(1.2, me.lean || 0));
+            needle.style.transform = "translateX(" + (lean * 42) + "px)";
+            gauge?.classList.toggle("wobble", !!me.wobbling);
+        }
+        const prog = document.getElementById("rope-progress");
+        if (prog && me) prog.style.width = Math.round(Math.max(0, Math.min(1, me.x)) * 100) + "%";
         const board = document.getElementById("board");
         if (board) {
             board.innerHTML = (snap.hud.board || []).map(row => {
@@ -121,19 +173,25 @@
             else if (ev.kind === "rune" && ev.walker === 0) audio.rune();
             else if (ev.kind === "gust") audio.gust();
             else if (ev.kind === "telegraph") audio.wind();
+            else if (ev.kind === "wobble" && ev.walker === 0) audio.wobble();
+            else if (ev.kind === "save" && ev.walker === 0) audio.save();
+            else if (ev.kind === "balancefall" && ev.walker === 0) audio.fall();
+            else if (ev.kind === "jump" && ev.walker === 0) audio.step();
         }
         window.highWireEvents = snap.events;
     }
 
     function inputMask() {
         let mask = 0;
-        if (keys.has("ArrowLeft") || keys.has("KeyA") || held.left) mask |= 1;
-        if (keys.has("ArrowRight") || keys.has("KeyD") || held.right) mask |= 2;
+        if (keys.has("KeyA") || held.left) mask |= 1;
+        if (keys.has("KeyD") || held.right) mask |= 2;
         if (taps.up) mask |= 4;
         if (taps.down) mask |= 8;
         if (taps.shield) mask |= 16;
         if (taps.dash) mask |= 32;
         if (taps.encore) mask |= 64;
+        if (keys.has("ArrowLeft") || heldLean.left) mask |= 128;
+        if (keys.has("ArrowRight") || heldLean.right) mask |= 256;
         taps = { up: false, down: false, shield: false, dash: false, encore: false };
         return mask;
     }
@@ -154,6 +212,17 @@
         const results = DotNet.invokeMethod("HighWire.App", "ResultsJson");
         const parsed = JSON.parse(results);
         const player = parsed.find(r => r.player) || parsed[0];
+        const me = lastSnap?.walkers?.find(w => w.player);
+        highWire.recordRound({
+            finished: !!player?.finished,
+            stage: stageIndex,
+            total: player?.total || 0,
+            stars: player?.finished ? ((me?.falls || 0) === 0 ? 2 : 1) : 0,
+            falls: me ? (3 - (player?.triesLeft ?? 3)) : 0,
+            saves: me?.combo,
+            combo: me?.combo || 0,
+            daily: false
+        });
         const finish = player && player.finished ? player.finishSeconds : null;
         if (dotnet) dotnet.invokeMethodAsync("OnRoundEnded", results, player ? player.total : 0, finish);
         lastSnap = snap;
@@ -198,7 +267,7 @@
             setCountdownLabel(countdown > 0 ? label : "");
             if (countdown <= 0) {
                 setCountdownLabel("");
-                DotNet.invokeMethod("HighWire.App", "Begin", window.highWireSeed);
+                DotNet.invokeMethod("HighWire.App", "Begin", window.highWireSeed, stageIndex, difficulty);
                 audio.startAmbient();
                 stage.setIntro();
             }
@@ -242,7 +311,7 @@
         if (e.code === "Escape") { setPaused(!paused); return; }
         if (paused || !running || countdown > 0) return;
         if (e.code === "ArrowUp" || e.code === "KeyQ") taps.up = true;
-        if (e.code === "ArrowDown" || e.code === "KeyS" || e.code === "Space") taps.down = true;
+        if (e.code === "KeyS" || e.code === "Space") taps.down = true;
         if (e.code === "KeyW" || e.code === "ShiftLeft" || e.code === "ShiftRight") taps.shield = true;
         if (e.code === "KeyE") taps.dash = true;
         if (e.code === "KeyR") taps.encore = true;
@@ -251,7 +320,12 @@
     function bindTouch() {
         document.querySelectorAll("[data-hold]").forEach(btn => {
             const dir = btn.getAttribute("data-hold");
-            const on = (v) => (e) => { e.preventDefault(); held[dir] = v; };
+            const on = (v) => (e) => {
+                e.preventDefault();
+                if (dir === "leanL") heldLean.left = v;
+                else if (dir === "leanR") heldLean.right = v;
+                else held[dir] = v;
+            };
             btn.onpointerdown = on(true);
             btn.onpointerup = on(false);
             btn.onpointerleave = on(false);
@@ -272,6 +346,8 @@
         const quit = document.getElementById("quit");
         if (resume) resume.onclick = () => setPaused(false);
         if (quit) quit.onclick = () => { haltAndPreview(); if (dotnet) dotnet.invokeMethodAsync("OnQuit"); };
+        const restart = document.getElementById("restart");
+        if (restart) restart.onclick = () => { window.highWire.start(false, false); };
     }
 
     function layoutGuard() {
@@ -364,7 +440,9 @@
             bindTouch();
             layoutGuard();
             const params = new URLSearchParams(location.search);
-            const seed = params.has("seed") ? Number(params.get("seed")) || 1 : (Date.now() % 100000) + 1;
+            const seed = daily ? dailySeed() : params.has("seed") ? Number(params.get("seed")) || 1 : (Date.now() % 100000) + 1;
+            daily = false;
+            showStageIntro();
             window.highWireSeed = seed;
             window.highWireCount = "";
             running = true;
@@ -382,6 +460,75 @@
             raf = requestAnimationFrame(t => frame(t, id));
         },
         stop() { haltAndPreview(); },
+        chooseStage(next) {
+            const progress = readProgress();
+            stageIndex = Math.max(1, Math.min(progress.unlock, Number(next) || 1));
+        },
+        chooseDaily() {
+            daily = true;
+            stageIndex = 5;
+        },
+        setDifficulty(value) {
+            difficulty = Number(value) || 0;
+            const progress = readProgress();
+            progress.difficulty = difficulty;
+            localStorage.setItem("highwire-progress", JSON.stringify(progress));
+        },
+        renderMeta(screen) {
+            const progress = readProgress();
+            difficulty = progress.difficulty ?? 1;
+            if (screen === "stages") {
+                const list = document.getElementById("stage-list");
+                const names = ["Calm span", "Gust line", "Swaying ropes", "Pendulum run", "Finale"];
+                if (list) {
+                    list.innerHTML = names.map((name, i) => {
+                        const n = i + 1;
+                        const locked = n > progress.unlock;
+                        const stars = "★".repeat(progress.stars[n] || 0) + "☆".repeat(3 - (progress.stars[n] || 0));
+                        const best = progress.best[n] ? " · best " + progress.best[n] : "";
+                        return `<button ${locked ? "disabled" : ""} data-stage="${n}">${n}. ${name} ${locked ? "locked" : stars + best}</button>`;
+                    }).join("");
+                    list.querySelectorAll("button[data-stage]").forEach(btn => {
+                        btn.onclick = () => {
+                            highWire.chooseStage(btn.getAttribute("data-stage"));
+                            document.querySelector(".title-panel, .panel");
+                            if (dotnet) dotnet.invokeMethodAsync("OnPlayStage");
+                        };
+                    });
+                }
+                const select = document.getElementById("difficulty");
+                if (select) select.value = String(difficulty);
+            }
+            if (screen === "awards") {
+                const list = document.getElementById("award-list");
+                const all = [
+                    ["first-cross", "Cross a stage"],
+                    ["steady-save", "Recover from a wobble"],
+                    ["combo-five", "Reach a combo of 5"],
+                    ["no-fall", "Clear a stage without falling"],
+                    ["finale", "Clear the finale"],
+                    ["daily", "Finish the daily challenge"]
+                ];
+                if (list) list.innerHTML = all.map(([id, label]) => `<li>${progress.awards.includes(id) ? "Unlocked" : "Locked"} · ${label}</li>`).join("");
+            }
+        },
+        recordRound(payload) {
+            const progress = readProgress();
+            const player = payload;
+            if (player.finished) {
+                progress.unlock = Math.min(5, Math.max(progress.unlock, (player.stage || stageIndex) + 1));
+                progress.stars[player.stage || stage] = Math.max(progress.stars[player.stage || stage] || 0, player.stars || 1);
+                progress.best[player.stage || stage] = Math.max(progress.best[player.stage || stage] || 0, player.total || 0);
+                unlock(progress, "first-cross");
+                if ((player.stage || stageIndex) >= 5) unlock(progress, "finale");
+                if ((player.falls || 0) === 0) unlock(progress, "no-fall");
+                if (player.daily) unlock(progress, "daily");
+            }
+            if ((player.saves || 0) > 0) unlock(progress, "steady-save");
+            if ((player.combo || 0) >= 5) unlock(progress, "combo-five");
+            localStorage.setItem("highwire-progress", JSON.stringify(progress));
+            return progress;
+        },
         remember(score, finishSeconds) {
             const best = readBest();
             if (score > (best.score || 0)) best.score = score;

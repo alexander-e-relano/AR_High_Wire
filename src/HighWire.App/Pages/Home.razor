@@ -11,10 +11,12 @@
             <h1>High Wire</h1>
             <p class="lede">Cross four ropes above the carnival pit. Launchers wind up, hazards swing and shove, and the far keep is the only safe ground.</p>
             <div class="actions">
-                <button class="primary" @onclick='() => Go("play")'>Start</button>
+                <button class="primary" @onclick='() => Go("stages")'>Play</button>
                 <button @onclick='() => Go("howto")'>How to play</button>
+                <button @onclick='() => Go("awards")'>Achievements</button>
                 <button @onclick='() => Go("settings")'>Settings</button>
             </div>
+            <p class="note">A/D walk. Hold Left or Right to lean. Q and S hop.</p>
             @if (_bestScore > 0)
             {
                 <p class="best">Personal best @_bestScore@(_bestTime is null ? "" : $" · best finish {_bestTime:0.0}s")</p>
@@ -37,15 +39,43 @@
             </ul>
             <h2>Controls</h2>
             <ul class="rules">
-                <li>Move: A/D or Left/Right</li>
+                <li>Walk: A / D</li>
+                <li>Lean: hold Left or Right arrow. Lean against the tilt.</li>
                 <li>Hop up: Q or Up</li>
-                <li>Hop down: S, Down, or Space</li>
+                <li>Hop down: S or Space</li>
                 <li>Shield: W or Shift</li>
                 <li>Dash: E</li>
                 <li>Encore: R, once per round</li>
-                <li>Pause: Esc. The round also pauses if the window loses focus.</li>
-                <li>Touch: on-screen buttons for move, jump, and shield.</li>
+                <li>Pause: Esc. Restart is on the pause card. The round also pauses if the window loses focus.</li>
+                <li>Touch: walk, lean, hop, shield, dash, and encore buttons.</li>
+                <li>Past the warning mark you wobble. Past the limit you fall and lose a try. A steady rune adds damping.</li>
             </ul>
+            <button class="primary" @onclick='() => Go("title")'>Back</button>
+        </section>
+    }
+    else if (_screen == "stages")
+    {
+        <section class="panel">
+            <h1>Stages</h1>
+            <label class="check">Difficulty
+                <select id="difficulty" value="@_difficulty" @onchange="ChangeDifficulty">
+                    <option value="0">Easy</option>
+                    <option value="1">Normal</option>
+                    <option value="2">Hard</option>
+                </select>
+            </label>
+            <div class="stage-list" id="stage-list"></div>
+            <div class="actions">
+                <button @onclick="StartDaily">Daily challenge</button>
+                <button class="primary" @onclick='() => Go("title")'>Back</button>
+            </div>
+        </section>
+    }
+    else if (_screen == "awards")
+    {
+        <section class="panel">
+            <h1>Achievements</h1>
+            <ul class="rules" id="award-list"></ul>
             <button class="primary" @onclick='() => Go("title")'>Back</button>
         </section>
     }
@@ -75,11 +105,16 @@
             <div class="board" id="board"></div>
             <div class="timer" id="timer">1:00</div>
             <div class="abilities">
+                <div><span>Stage</span><strong id="stage-label">1</strong></div>
                 <div><span>Tries</span><strong id="tries">3</strong></div>
                 <div><span>Gold</span><strong id="gold">0</strong></div>
+                <div><span>Combo</span><strong id="combo">0</strong></div>
                 <div><span>Haste</span><strong id="haste">—</strong></div>
                 <div hidden><span>Shield</span><strong id="shield">Ready</strong></div>
             </div>
+            <div class="balance" id="balance"><i id="balance-needle"></i><span>Lean</span></div>
+            <div class="rope-progress"><i id="rope-progress"></i></div>
+            <p class="hint" id="hint">A/D walk · hold arrows to lean · Q/S hop</p>
             <div class="ability-bar" id="ability-bar">
                 <div class="slot" id="ability-hop"><span>Q</span><strong>Hop</strong><i class="sweep"></i></div>
                 <div class="slot" id="ability-shield"><span>W</span><strong>Shield</strong><i class="sweep"></i></div>
@@ -91,6 +126,8 @@
             <div class="touch-move">
                 <button data-hold="left">Left</button>
                 <button data-hold="right">Right</button>
+                <button data-hold="leanL">Lean L</button>
+                <button data-hold="leanR">Lean R</button>
             </div>
             <div class="touch-act">
                 <button data-tap="up">Hop up</button>
@@ -100,31 +137,35 @@
                 <button data-tap="encore">Encore</button>
             </div>
         </div>
+        <div class="stage-intro" id="stage-intro" hidden></div>
         <div class="countdown" id="countdown" hidden></div>
         <div class="floaters" id="floaters"></div>
         <div class="fps" id="fps"></div>
         <div class="pause" id="pause" hidden>
             <p>Paused</p>
             <button class="primary" id="resume">Resume</button>
+            <button id="restart">Restart</button>
             <button id="quit">Leave</button>
         </div>
     }
     else if (_screen == "results")
     {
         <section class="panel results">
-            <h1>Results</h1>
+            <h1>@(_results.FirstOrDefault(r => r.Player)?.Finished == true ? "Stage clear" : "Stage failed")</h1>
+            <p class="best" id="result-summary"></p>
             <ol>
                 @foreach (var row in _results)
                 {
                     <li>
                         <strong>@row.Rank. @row.Name</strong> · @row.Total
-                        <div class="sub">@Hearts(row) · @row.Coins gold · tries @row.TryScore + coins @row.CoinScore + first @row.FirstPlaceScore · @(row.Finished ? $"{row.FinishSeconds:0.0}s" : "no finish")</div>
+                        <div class="sub">@Hearts(row) · @row.Coins gold · tries @row.TryScore + coins @row.CoinScore + first @row.FirstPlaceScore + balance @row.BalanceBonus + combo @row.ComboBonus + saves @row.SaveBonus + clear @row.ClearBonus · @(row.Finished ? $"{row.FinishSeconds:0.0}s" : "no finish")</div>
                     </li>
                 }
             </ol>
             <p class="best">Personal best @_bestScore@(_bestTime is null ? "" : $" · best finish {_bestTime:0.0}s")</p>
             <div class="actions">
-                <button class="primary" @onclick='() => Go("play")'>Again</button>
+                <button class="primary" @onclick='() => Go("play")'>Restart</button>
+                <button @onclick='() => Go("stages")'>Stages</button>
                 <button @onclick='() => Go("title")'>Title</button>
             </div>
         </section>
@@ -142,6 +183,7 @@
     private bool _showFps;
     private bool _touchLikely;
     private string _quality = "high";
+    private int _difficulty = 1;
     private bool _muted;
     private double _volume = 0.7;
     private DotNetObjectReference<Home>? _self;
@@ -163,11 +205,13 @@
         _volume = boot.Volume;
         _booted = true;
         var hash = await JS.InvokeAsync<string>("highWire.readHash");
-        if (hash is "play" or "howto" or "settings")
+        if (hash is "play" or "howto" or "settings" or "stages" or "awards")
             _screen = hash;
         StateHasChanged();
         if (_screen == "play")
             await StartRound();
+        if (_screen is "stages" or "awards")
+            await JS.InvokeVoidAsync("highWire.renderMeta", _screen);
     }
 
     private async Task Go(string screen)
@@ -182,6 +226,23 @@
             await Task.Yield();
             await StartRound();
         }
+        if (screen is "stages" or "awards")
+        {
+            await Task.Yield();
+            await JS.InvokeVoidAsync("highWire.renderMeta", screen);
+        }
+    }
+
+    private async Task ChangeDifficulty(ChangeEventArgs e)
+    {
+        _difficulty = int.TryParse(e.Value?.ToString(), out var value) ? value : 1;
+        await JS.InvokeVoidAsync("highWire.setDifficulty", _difficulty);
+    }
+
+    private async Task StartDaily()
+    {
+        await JS.InvokeVoidAsync("highWire.chooseDaily");
+        await Go("play");
     }
 
     private async Task StartRound()
@@ -244,6 +305,12 @@
     };
 
     [JSInvokable]
+    public async Task OnPlayStage()
+    {
+        await Go("play");
+    }
+
+    [JSInvokable]
     public async Task OnQuit()
     {
         await Go("title");
@@ -277,7 +344,12 @@
         public int TryScore { get; set; }
         public int CoinScore { get; set; }
         public int FirstPlaceScore { get; set; }
+        public int BalanceBonus { get; set; }
+        public int ComboBonus { get; set; }
+        public int SaveBonus { get; set; }
+        public int ClearBonus { get; set; }
         public int Total { get; set; }
+        public bool Player { get; set; }
         public bool Finished { get; set; }
         public bool Eliminated { get; set; }
         public double? FinishSeconds { get; set; }

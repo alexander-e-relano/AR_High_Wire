@@ -61,6 +61,22 @@ public sealed class Walker
     public int StaggerTicksLeft { get; set; }
     public int BumpImmunityTicksLeft { get; set; }
     public int HitFlashTicksLeft { get; set; }
+    public float Lean { get; set; }
+    public float LeanVel { get; set; }
+    public bool Wobbling { get; set; }
+    public int Combo { get; set; }
+    public int BestCombo { get; set; }
+    public int Saves { get; set; }
+    public int Falls { get; set; }
+    public int SteadyTicks { get; set; }
+    public int SteadyBuffTicks { get; set; }
+    public bool UsedShield { get; set; }
+    public float LastSpeed { get; set; }
+    public int LeanInput { get; set; }
+    public int DodgeArmed { get; set; }
+    public bool LandedThisTick { get; set; }
+    public bool DashedThisTick { get; set; }
+    public bool BumpedThisTick { get; set; }
 
     public bool IsSafe => Mood is WalkerMood.Finished or WalkerMood.Eliminated or WalkerMood.Falling;
     public bool IsGrounded => Mood is WalkerMood.Ready or WalkerMood.Running;
@@ -95,6 +111,13 @@ public sealed class Walker
         StaggerTicksLeft = 0;
         BumpImmunityTicksLeft = 0;
         HitFlashTicksLeft = 0;
+        Lean = 0f;
+        LeanVel = 0f;
+        Wobbling = false;
+        Combo = 0;
+        SteadyBuffTicks = 0;
+        LeanInput = 0;
+        LastSpeed = 0;
         Mood = WalkerMood.Ready;
         Facing = 1;
         PendingMove = 0;

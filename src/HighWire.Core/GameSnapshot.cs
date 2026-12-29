@@ -9,6 +9,12 @@ public sealed class GameSnapshot
     public float TimeLeft { get; set; }
     public string Phase { get; set; } = "ready";
     public int Seed { get; set; }
+    public int Stage { get; set; }
+    public string StageName { get; set; } = "";
+    public string Twist { get; set; } = "";
+    public string Difficulty { get; set; } = "normal";
+    public float WobbleAt { get; set; }
+    public float FallAt { get; set; }
     public WalkerSnap[] Walkers { get; set; } = [];
     public HazardSnap[] Daggers { get; set; } = [];
     public TellSnap[] Telegraphs { get; set; } = [];
@@ -27,6 +33,12 @@ public sealed class GameSnapshot
         return new GameSnapshot
         {
             Tick = sim.Tick,
+            Stage = sim.Stage,
+            StageName = sim.StageInfo.Name,
+            Twist = sim.StageInfo.Twist,
+            Difficulty = sim.Difficulty.ToString().ToLowerInvariant(),
+            WobbleAt = sim.StageInfo.Tuning.WobbleAt,
+            FallAt = sim.StageInfo.Tuning.FallAt,
             TimeLeft = sim.TimeLeftSeconds,
             Phase = sim.Phase.ToString().ToLowerInvariant(),
             Seed = sim.Seed,
@@ -61,7 +73,11 @@ public sealed class GameSnapshot
                 Haste = w.HasteTicksLeft / (float)GameConstants.TickRate,
                 Stagger = w.StaggerTicksLeft / (float)GameConstants.TickRate,
                 Flash = w.HitFlashTicksLeft > 0,
-                Frayed = sim.OnFray(w)
+                Frayed = sim.OnFray(w),
+                Lean = w.Lean,
+                Wobbling = w.Wobbling,
+                Combo = w.Combo,
+                Steady = w.SteadyBuffTicks / (float)GameConstants.TickRate
             }).ToArray(),
             Daggers = sim.Daggers.Select(d => new HazardSnap { Lane = d.Lane, X = d.X }).ToArray(),
             Telegraphs = sim.Telegraphs.Select(t => new TellSnap
@@ -163,6 +179,10 @@ public sealed class WalkerSnap
     public float Stagger { get; set; }
     public bool Flash { get; set; }
     public bool Frayed { get; set; }
+    public float Lean { get; set; }
+    public bool Wobbling { get; set; }
+    public int Combo { get; set; }
+    public float Steady { get; set; }
 }
 
 public sealed class EventSnap

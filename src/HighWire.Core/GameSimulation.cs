@@ -28,10 +28,13 @@ public sealed class GameSimulation
     private PlayerCommand _player;
     private readonly List<SimEvent> _events = new();
 
-    public GameSimulation(int seed, RoundSchedule? schedule = null)
+    public GameSimulation(int seed, RoundSchedule? schedule = null, int stage = 1, Difficulty difficulty = Difficulty.Normal)
     {
         Seed = seed;
-        _schedule = schedule ?? PatternGenerator.Generate(seed);
+        Stage = Math.Clamp(stage, 1, StageCatalog.StageCount);
+        Difficulty = difficulty;
+        StageInfo = StageCatalog.Get(Stage, Difficulty);
+        _schedule = schedule ?? PatternGenerator.Generate(seed, Stage);
         Walkers = CreateWalkers();
         _brains = new RivalBrain[GameConstants.WalkerCount];
         for (var i = 1; i < GameConstants.WalkerCount; i++)
@@ -50,6 +53,9 @@ public sealed class GameSimulation
     }
 
     public int Seed { get; }
+    public int Stage { get; }
+    public Difficulty Difficulty { get; }
+    public StageInfo StageInfo { get; }
     public int Tick { get; private set; }
     public int TicksLeft { get; private set; }
     public RoundPhase Phase { get; private set; }
@@ -110,6 +116,7 @@ public sealed class GameSimulation
         AdvanceHazards();
         ResolveHits();
         ResolvePendulumHits();
+        ApplyBalance();
         ResolveCoins();
         ResolveRunes();
         ResolveFinishes();
@@ -120,11 +127,22 @@ public sealed class GameSimulation
 
     public IReadOnlyList<ScoreLine> Results()
     {
-        var rows = Walkers.Select(w => new WalkerResult(
-            w.Index, w.Name, w.Tries, w.Coins,
-            w.Mood == WalkerMood.Finished,
-            w.Mood == WalkerMood.Eliminated,
-            w.FinishTick)).ToList();
+        var coinsLeft = _coins.Count;
+        var rows = Walkers.Select(w =>
+        {
+            var finished = w.Mood == WalkerMood.Finished;
+            var clear = w.IsPlayer && finished ? ProgressRules.ClearBonus(Stage, Difficulty) : 0;
+            return new WalkerResult(
+                w.Index, w.Name, w.Tries, w.Coins,
+                finished,
+                w.Mood == WalkerMood.Eliminated,
+                w.FinishTick,
+                w.SteadyTicks / 6,
+                w.BestCombo * 15,
+                w.Saves * 25,
+                clear);
+        }).ToList();
+        _ = coinsLeft;
         return Scoring.Rank(rows);
     }
 
@@ -132,7 +150,7 @@ public sealed class GameSimulation
     {
         var parts = new List<string> { Tick.ToString(), TicksLeft.ToString(), Phase.ToString() };
         foreach (var w in Walkers)
-            parts.Add($"{w.Index}:{w.X:F4}:{w.Lane}:{w.Tries}:{w.Coins}:{w.Mood}:{w.FinishTick}:{w.ShieldTicksLeft}:{w.DashCooldownLeft}:{w.EncoreUsed}:{w.HasteTicksLeft}:{w.StaggerTicksLeft}");
+            parts.Add($"{w.Index}:{w.X:F4}:{w.Lane}:{w.Tries}:{w.Coins}:{w.Mood}:{w.FinishTick}:{w.ShieldTicksLeft}:{w.DashCooldownLeft}:{w.EncoreUsed}:{w.HasteTicksLeft}:{w.StaggerTicksLeft}:{w.Lean:F3}:{w.Combo}");
         foreach (var d in _daggers)
             parts.Add($"d:{d.Lane}:{d.X:F4}");
         foreach (var c in _coins)
@@ -192,6 +210,7 @@ public sealed class GameSimulation
         }
 
         walker.PendingMove = Math.Clamp(command.Move, -1, 1);
+        walker.LeanInput = Math.Clamp(command.Lean, -1, 1);
         if (command.Move != 0)
             walker.Facing = Math.Sign(command.Move);
 
@@ -220,6 +239,7 @@ public sealed class GameSimulation
             return;
         walker.ShieldTicksLeft = GameConstants.ShieldTicks;
         walker.ShieldCooldownLeft = GameConstants.ShieldCooldownTicks;
+        walker.UsedShield = true;
         Emit(SimEventKind.Shield, walker);
     }
 
@@ -228,6 +248,7 @@ public sealed class GameSimulation
         if (!walker.IsGrounded || walker.DashCooldownLeft > 0 || walker.Dashing)
             return;
         walker.DashTicksLeft = GameConstants.DashTicks;
+        walker.DashedThisTick = true;
         walker.DashCooldownLeft = GameConstants.DashCooldownTicks;
         walker.PendingMove = 0;
         walker.Facing = 1;
@@ -306,6 +327,7 @@ public sealed class GameSimulation
             {
                 walker.Lane = walker.JumpToLane;
                 walker.Mood = WalkerMood.Running;
+                walker.LandedThisTick = true;
             }
             return;
         }
@@ -337,6 +359,8 @@ public sealed class GameSimulation
             walker.BumpImmunityTicksLeft--;
         if (walker.HitFlashTicksLeft > 0)
             walker.HitFlashTicksLeft--;
+        if (walker.SteadyBuffTicks > 0)
+            walker.SteadyBuffTicks--;
     }
 
     private float CurrentSpeed(Walker walker)
@@ -351,6 +375,101 @@ public sealed class GameSimulation
         if (walker.StaggerTicksLeft > 0)
             speed *= 0.35f;
         return speed;
+    }
+
+    private void ApplyBalance()
+    {
+        var tuning = StageInfo.Tuning;
+        foreach (var walker in Walkers)
+        {
+            walker.LandedThisTick = walker.LandedThisTick;
+            if (walker.IsSafe || walker.Mood == WalkerMood.Finished)
+            {
+                walker.LandedThisTick = false;
+                walker.DashedThisTick = false;
+                walker.BumpedThisTick = false;
+                continue;
+            }
+
+            var speed = walker.PendingMove * GameConstants.WalkSpeed;
+            var accel = speed - walker.LastSpeed;
+            walker.LastSpeed = speed;
+
+            var torque = accel * tuning.WalkTorque * 8f;
+            if (walker.LandedThisTick)
+                torque += tuning.LandTorque * (walker.JumpToLane >= walker.JumpFromLane ? 1f : -1f);
+            if (walker.DashedThisTick)
+                torque += tuning.DashTorque;
+            if (walker.BumpedThisTick)
+                torque += tuning.BumpTorque * (walker.Index % 2 == 0 ? 1f : -1f);
+            if (tuning.SwayTorque > 0f)
+                torque += MathF.Sin((Tick + walker.Lane * 17) * 0.11f) * tuning.SwayTorque;
+            if (OnFray(walker))
+                torque += tuning.FrayTorque * MathF.Sin(Tick * 0.2f + walker.Lane);
+            foreach (var gust in _gusts)
+            {
+                if (gust.Lane == walker.Lane)
+                    torque -= tuning.GustTorque;
+            }
+            foreach (var dagger in _daggers)
+            {
+                if (dagger.Lane != walker.Lane)
+                    continue;
+                var gap = dagger.X - walker.X;
+                if (gap > 0f && gap < 0.08f)
+                    torque += tuning.WindTorque;
+            }
+
+            var lean = walker.IsPlayer ? walker.LeanInput : AutoLean(walker);
+            BalanceModel.Step(walker, tuning, torque, lean);
+
+            var warning = BalanceModel.Warning(walker, tuning);
+            if (warning && !walker.Wobbling)
+            {
+                walker.Wobbling = true;
+                walker.Combo = 0;
+                Emit(SimEventKind.Wobble, walker);
+            }
+            else if (!warning && walker.Wobbling)
+            {
+                walker.Wobbling = false;
+                walker.Saves++;
+                walker.Combo++;
+                walker.BestCombo = Math.Max(walker.BestCombo, walker.Combo);
+                Emit(SimEventKind.Save, walker);
+            }
+
+            if (!walker.Wobbling && walker.IsGrounded)
+                walker.SteadyTicks++;
+
+            if (walker.LandedThisTick && !walker.Wobbling)
+                NoteClean(walker);
+
+            walker.LandedThisTick = false;
+            walker.DashedThisTick = false;
+            walker.BumpedThisTick = false;
+
+            if (BalanceModel.PastLimit(walker, tuning) && walker.GraceTicksLeft == 0)
+            {
+                Hit(walker);
+                Emit(SimEventKind.BalanceFall, walker);
+            }
+        }
+    }
+
+    private static int AutoLean(Walker walker)
+    {
+        if (walker.Lean > 0.12f) return -1;
+        if (walker.Lean < -0.12f) return 1;
+        return 0;
+    }
+
+    private void NoteClean(Walker walker)
+    {
+        walker.Combo++;
+        walker.BestCombo = Math.Max(walker.BestCombo, walker.Combo);
+        if (walker.Combo > 0 && walker.Combo % 3 == 0)
+            Emit(SimEventKind.Combo, walker);
     }
 
     private void ApplyGusts()
@@ -395,6 +514,8 @@ public sealed class GameSimulation
                     rear.StaggerTicksLeft = GameConstants.StaggerTicks;
                 a.BumpImmunityTicksLeft = GameConstants.BumpImmunityTicks;
                 b.BumpImmunityTicksLeft = GameConstants.BumpImmunityTicks;
+                a.BumpedThisTick = true;
+                b.BumpedThisTick = true;
                 _events.Add(new SimEvent(SimEventKind.Bump, rear.Index, rear.Lane, rear.X, Tick));
             }
         }
@@ -537,6 +658,7 @@ public sealed class GameSimulation
                 {
                     _daggers.RemoveAt(i);
                     _events.Add(new SimEvent(SimEventKind.Deflect, walker.Index, walker.Lane, walker.X, Tick));
+                    NoteClean(walker);
                     continue;
                 }
                 Hit(walker);
@@ -574,6 +696,8 @@ public sealed class GameSimulation
     private void Hit(Walker walker)
     {
         walker.Tries--;
+        walker.Falls++;
+        walker.Combo = 0;
         walker.Mood = WalkerMood.Falling;
         walker.FallTicksLeft = GameConstants.FallTicks;
         walker.JumpTicksLeft = 0;
@@ -619,6 +743,8 @@ public sealed class GameSimulation
                     continue;
                 if (rune.Kind == RuneKind.Haste)
                     walker.HasteTicksLeft = GameConstants.HasteTicks;
+                else if (rune.Kind == RuneKind.Steady)
+                    walker.SteadyBuffTicks = GameConstants.SteadyTicks;
                 else
                     walker.ShieldTicksLeft = Math.Max(walker.ShieldTicksLeft, GameConstants.WardShieldTicks);
                 _events.Add(new SimEvent(SimEventKind.Rune, walker.Index, rune.Lane, rune.X, Tick));

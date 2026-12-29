@@ -276,8 +276,10 @@ export function createStage(canvas, quality) {
         runes.forEach((r, i) => {
             const mesh = runePool[i];
             mesh.userData.kind = r.kind;
-            mesh.children[0].material.color.set(r.kind === "ward" ? 0x8fd0ff : 0xffd27a);
-            mesh.children[0].material.emissive.set(r.kind === "ward" ? 0x3a80c8 : 0xc87820);
+            const ward = r.kind === "ward";
+            const steady = r.kind === "steady";
+            mesh.children[0].material.color.set(ward ? 0x8fd0ff : steady ? 0xb8f0c8 : 0xffd27a);
+            mesh.children[0].material.emissive.set(ward ? 0x3a80c8 : steady ? 0x2a8a58 : 0xc87820);
             mesh.position.set(worldX(r.x), sag(r.x) + 0.85 + Math.sin(time * 2.4 + r.x) * 0.1, laneZ(r.lane));
             mesh.rotation.y += dt * 2.2;
         });
@@ -367,10 +369,10 @@ export function createStage(canvas, quality) {
         rig.legL.rotation.x = stride * (moving ? 0.7 : 0.12);
         rig.legR.rotation.x = -stride * (moving ? 0.7 : 0.12);
         const balance = 0.85 + Math.sin(time * 2.6 + id) * 0.16;
-        rig.armL.rotation.z = balance;
-        rig.armR.rotation.z = -balance;
+        rig.armL.rotation.z = balance + (walker.lean || 0) * 0.4;
+        rig.armR.rotation.z = -balance + (walker.lean || 0) * 0.4;
         rig.group.rotation.y = walker.facing < 0 ? Math.PI : 0;
-        rig.group.rotation.z = 0;
+        rig.group.rotation.z = (walker.lean || 0) * 0.55;
         rig.group.rotation.x = 0;
         if (walker.mood === "jumping" || walker.air > 0) {
             rig.legL.rotation.x = -0.6;

@@ -103,6 +103,9 @@ export function createAudio() {
         rune() { ensure(); tone(660, 0.16, "sine", 0.05, 990); },
         gust() { ensure(); noise(0.4, 0.05, 700); },
         wind() { ensure(); tone(180, 0.2, "sawtooth", 0.02, 140); },
+        wobble() { ensure(); tone(140, 0.18, "sawtooth", 0.035, 90); },
+        save() { ensure(); tone(520, 0.16, "triangle", 0.04, 780); },
+        step() { ensure(); noise(0.06, 0.03, 500); },
         setMuted(value) { muted = !!value; apply(); },
         setVolume(value) { volume = Math.max(0, Math.min(1, value)); apply(); },
         state() { return { muted, volume }; }

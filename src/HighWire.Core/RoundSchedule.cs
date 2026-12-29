@@ -13,7 +13,8 @@ public readonly record struct FrayCue(int Lane, float X0, float X1);
 public enum RuneKind
 {
     Haste,
-    Ward
+    Ward,
+    Steady
 }
 
 public readonly record struct RuneCue(int SpawnTick, int Lane, float X, RuneKind Kind);

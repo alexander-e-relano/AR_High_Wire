@@ -10,7 +10,8 @@ public readonly record struct PlayerCommand(
     bool JumpDown,
     bool Shield,
     bool Dash = false,
-    bool Encore = false)
+    bool Encore = false,
+    int Lean = 0)
 {
     public static PlayerCommand None => new(0, false, false, false);
 }

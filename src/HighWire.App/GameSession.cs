@@ -9,9 +9,15 @@ public static class GameSession
     private static GameSimulation? _sim;
 
     [JSInvokable]
-    public static void Begin(int seed)
+    public static void Begin(int seed, int stage, int difficulty)
     {
-        _sim = new GameSimulation(seed);
+        var level = difficulty switch
+        {
+            0 => Difficulty.Easy,
+            2 => Difficulty.Hard,
+            _ => Difficulty.Normal
+        };
+        _sim = new GameSimulation(seed, null, stage <= 0 ? 1 : stage, level);
         _sim.Start();
     }
 
@@ -30,7 +36,8 @@ public static class GameSession
             (mask & 8) != 0,
             (mask & 16) != 0,
             (mask & 32) != 0,
-            (mask & 64) != 0));
+            (mask & 64) != 0,
+            ((mask & 128) != 0 ? -1 : 0) + ((mask & 256) != 0 ? 1 : 0)));
         _sim.Step();
         return GameSnapshot.From(_sim).ToJson();
     }
@@ -56,6 +63,10 @@ public static class GameSession
             Finished = line.Finished,
             Eliminated = line.Eliminated,
             FinishSeconds = line.FinishSeconds,
+            BalanceBonus = line.BalanceBonus,
+            ComboBonus = line.ComboBonus,
+            SaveBonus = line.SaveBonus,
+            ClearBonus = line.ClearBonus,
             Player = line.Index == GameConstants.PlayerIndex
         }), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
     }
@@ -73,6 +84,10 @@ public static class GameSession
         public bool Finished { get; set; }
         public bool Eliminated { get; set; }
         public float? FinishSeconds { get; set; }
+        public int BalanceBonus { get; set; }
+        public int ComboBonus { get; set; }
+        public int SaveBonus { get; set; }
+        public int ClearBonus { get; set; }
         public bool Player { get; set; }
     }
 }

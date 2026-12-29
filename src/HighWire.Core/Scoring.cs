@@ -7,7 +7,11 @@ public readonly record struct WalkerResult(
     int Coins,
     bool Finished,
     bool Eliminated,
-    int FinishTick);
+    int FinishTick,
+    int BalanceBonus = 0,
+    int ComboBonus = 0,
+    int SaveBonus = 0,
+    int ClearBonus = 0);
 
 public sealed class ScoreLine
 {
@@ -23,6 +27,10 @@ public sealed class ScoreLine
     public required bool Finished { get; init; }
     public required bool Eliminated { get; init; }
     public required int FinishTick { get; init; }
+    public int BalanceBonus { get; init; }
+    public int ComboBonus { get; init; }
+    public int SaveBonus { get; init; }
+    public int ClearBonus { get; init; }
     public float? FinishSeconds => Finished ? FinishTick / (float)GameConstants.TickRate : null;
 }
 
@@ -50,6 +58,7 @@ public static class Scoring
 
             var tryScore = Math.Max(0, walker.TriesLeft) * GameConstants.TryBonus;
             var coinScore = walker.Coins * GameConstants.CoinValue;
+            var extra = walker.BalanceBonus + walker.ComboBonus + walker.SaveBonus + walker.ClearBonus;
             lines.Add(new ScoreLine
             {
                 Index = walker.Index,
@@ -60,7 +69,11 @@ public static class Scoring
                 TryScore = tryScore,
                 CoinScore = coinScore,
                 FirstPlaceScore = first,
-                Total = tryScore + coinScore + first,
+                Total = tryScore + coinScore + first + extra,
+                BalanceBonus = walker.BalanceBonus,
+                ComboBonus = walker.ComboBonus,
+                SaveBonus = walker.SaveBonus,
+                ClearBonus = walker.ClearBonus,
                 Finished = walker.Finished,
                 Eliminated = walker.Eliminated,
                 FinishTick = walker.FinishTick
@@ -90,7 +103,11 @@ public static class Scoring
                 Total = line.Total,
                 Finished = line.Finished,
                 Eliminated = line.Eliminated,
-                FinishTick = line.FinishTick
+                FinishTick = line.FinishTick,
+                BalanceBonus = line.BalanceBonus,
+                ComboBonus = line.ComboBonus,
+                SaveBonus = line.SaveBonus,
+                ClearBonus = line.ClearBonus
             };
         }
 

@@ -6,7 +6,25 @@ namespace HighWire.Core;
 /// </summary>
 public static class PatternGenerator
 {
-    public static RoundSchedule Generate(int seed)
+    public static RoundSchedule Generate(int seed) => Generate(seed, 5);
+
+    public static RoundSchedule Generate(int seed, int stage)
+    {
+        var full = Build(seed);
+        stage = Math.Clamp(stage, 1, StageCatalog.StageCount);
+        if (stage >= 5)
+            return full;
+
+        var pendulums = stage >= 4 ? full.Pendulums : Array.Empty<PendulumCue>();
+        var gusts = stage >= 2 ? full.Gusts : Array.Empty<GustCue>();
+        var frays = stage >= 2 ? full.Frays : Array.Empty<FrayCue>();
+        var runes = full.Runes.ToList();
+        if (stage >= 1)
+            runes.Add(new RuneCue(120, 1, 0.33f, RuneKind.Steady));
+        return new RoundSchedule(full.Daggers, full.Coins, pendulums, gusts, frays, runes);
+    }
+
+    private static RoundSchedule Build(int seed)
     {
         var rng = new Random(seed);
         var daggers = new List<DaggerCue>();

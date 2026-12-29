@@ -18,7 +18,11 @@ public enum SimEventKind
     Pendulum,
     Gust,
     Rune,
-    Fray
+    Fray,
+    Wobble,
+    Save,
+    BalanceFall,
+    Combo
 }
 
 public readonly record struct SimEvent(
