@@ -18,6 +18,7 @@ public sealed class GameSimulation
     private int _daggerCursor;
     private int _coinCursor;
     private PlayerCommand _player;
+    private readonly List<SimEvent> _events = new();
 
     public GameSimulation(int seed, RoundSchedule? schedule = null)
     {
@@ -39,6 +40,7 @@ public sealed class GameSimulation
     public IReadOnlyList<Dagger> Daggers => _daggers;
     public IReadOnlyList<Telegraph> Telegraphs => _telegraphs;
     public IReadOnlyList<Coin> Coins => _coins;
+    public IReadOnlyList<SimEvent> Events => _events;
 
     public float TimeLeftSeconds => TicksLeft / (float)GameConstants.TickRate;
 
@@ -65,6 +67,7 @@ public sealed class GameSimulation
 
         Tick++;
         TicksLeft--;
+        _events.Clear();
 
         ApplyCommand(Walkers[GameConstants.PlayerIndex], _player);
         _player = new PlayerCommand(_player.Move, false, false, false);
@@ -137,6 +140,7 @@ public sealed class GameSimulation
             {
                 walker.ShieldTicksLeft = GameConstants.ShieldTicks;
                 walker.ShieldCooldownLeft = GameConstants.ShieldCooldownTicks;
+                Emit(SimEventKind.Shield, walker);
             }
             return;
         }
@@ -149,6 +153,7 @@ public sealed class GameSimulation
         {
             walker.ShieldTicksLeft = GameConstants.ShieldTicks;
             walker.ShieldCooldownLeft = GameConstants.ShieldCooldownTicks;
+            Emit(SimEventKind.Shield, walker);
         }
 
         if (command.JumpUp)
@@ -157,7 +162,7 @@ public sealed class GameSimulation
             TryJump(walker, 1);
     }
 
-    private static void TryJump(Walker walker, int delta)
+    private void TryJump(Walker walker, int delta)
     {
         if (!walker.IsGrounded)
             return;
@@ -168,6 +173,7 @@ public sealed class GameSimulation
         walker.JumpToLane = target;
         walker.JumpTicksLeft = GameConstants.JumpTicks;
         walker.Mood = WalkerMood.Jumping;
+        Emit(SimEventKind.Jump, walker);
     }
 
     private void AdvanceWalker(Walker walker)
@@ -187,9 +193,11 @@ public sealed class GameSimulation
             if (walker.Tries <= 0)
             {
                 walker.Mood = WalkerMood.Eliminated;
+                Emit(SimEventKind.Eliminate, walker);
                 return;
             }
             walker.ResetToStart();
+            Emit(SimEventKind.Respawn, walker);
             return;
         }
 
@@ -223,6 +231,7 @@ public sealed class GameSimulation
             if (cue.Lane < 0 || cue.Lane >= GameConstants.LaneCount)
                 continue;
             _telegraphs.Add(new Telegraph { Lane = cue.Lane, TicksLeft = GameConstants.TelegraphTicks });
+            _events.Add(new SimEvent(SimEventKind.Telegraph, -1, cue.Lane, 1f, Tick));
         }
 
         for (var i = _telegraphs.Count - 1; i >= 0; i--)
@@ -232,6 +241,7 @@ public sealed class GameSimulation
             if (tell.TicksLeft > 0)
                 continue;
             _daggers.Add(new Dagger { Lane = tell.Lane, X = 1.04f });
+            _events.Add(new SimEvent(SimEventKind.Launch, -1, tell.Lane, 1.04f, Tick));
             _telegraphs.RemoveAt(i);
         }
 
@@ -287,7 +297,7 @@ public sealed class GameSimulation
         return lane == walker.JumpFromLane || lane == walker.JumpToLane;
     }
 
-    private static void Hit(Walker walker)
+    private void Hit(Walker walker)
     {
         walker.Tries--;
         walker.Mood = WalkerMood.Falling;
@@ -295,6 +305,7 @@ public sealed class GameSimulation
         walker.JumpTicksLeft = 0;
         walker.ShieldTicksLeft = 0;
         walker.PendingMove = 0;
+        Emit(SimEventKind.Hit, walker);
     }
 
     private void ResolveCoins()
@@ -311,6 +322,7 @@ public sealed class GameSimulation
                 if (Math.Abs(coin.X - walker.X) > GameConstants.WalkerHalfWidth + GameConstants.CoinRadius)
                     continue;
                 walker.Coins++;
+                _events.Add(new SimEvent(SimEventKind.Coin, walker.Index, coin.Lane, coin.X, Tick));
                 _coins.RemoveAt(i);
             }
         }
@@ -328,6 +340,7 @@ public sealed class GameSimulation
             walker.Mood = WalkerMood.Finished;
             walker.FinishTick = Tick;
             walker.PendingMove = 0;
+            Emit(SimEventKind.Finish, walker);
         }
     }
 
@@ -346,6 +359,9 @@ public sealed class GameSimulation
         TicksLeft = Math.Max(0, TicksLeft);
         Phase = RoundPhase.Ended;
     }
+
+    private void Emit(SimEventKind kind, Walker walker) =>
+        _events.Add(new SimEvent(kind, walker.Index, walker.Lane, walker.X, Tick));
 
     private static float ClampRope(float x) => Math.Clamp(x, 0f, 1f);
 }

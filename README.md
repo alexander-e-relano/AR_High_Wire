@@ -31,12 +31,15 @@ Add `?seed=123` to the URL to replay the same dagger and coin pattern.
 - Walkers who finish stand safely on the right platform until the round ends.
 - Score: 200 per remaining try, 40 per coin, and 200 for first place. A first-place tie splits the 200.
 - Personal best score and best finish time are stored in the browser.
+- A 3-2-1-GO countdown opens each round. Sound can be muted in Settings.
 
 ## Architecture
 
 - `HighWire.Core` — pure C# rules. A seeded 60 Hz simulation owns walkers, daggers, telegraphs, coins, collisions, abilities, rival decisions, and scoring. No Blazor dependency.
-- `HighWire.App` — Blazor WebAssembly screens (title, how to play, settings, HUD, results). A small canvas script runs the animation frame loop, sends one input mask into C#, and draws the returned snapshot.
-- `HighWire.Core.Tests` — xUnit coverage for hits, shield timing, jump bounds, coins, the timer, elimination, scoring ties, seed determinism, and rival bounds.
+- `HighWire.App` — Blazor WebAssembly screens (title, how to play, settings, HUD, results). A Three.js scene renders each simulation snapshot. Three.js 0.170.0 is vendored under `wwwroot/js/vendor`. Procedural WebAudio starts after the first click.
+- `HighWire.Core.Tests` — xUnit coverage for hits, shield timing, jump bounds, coins, the timer, elimination, scoring ties, seed determinism, rival bounds, and the events the renderer consumes.
+
+Settings include quality (High/Low), mute, and volume. Phones start on Low.
 
 ## Run and test
 

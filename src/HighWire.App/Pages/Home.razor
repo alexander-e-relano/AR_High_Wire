@@ -51,6 +51,16 @@
             <h1>Settings</h1>
             <label class="check"><input type="checkbox" checked="@_showTouch" @onchange="ToggleTouch" /> Always show touch controls</label>
             <label class="check"><input type="checkbox" checked="@_showFps" @onchange="ToggleFps" /> Show frame rate</label>
+            <label class="check">Quality
+                <select value="@_quality" @onchange="ChangeQuality">
+                    <option value="high">High</option>
+                    <option value="low">Low</option>
+                </select>
+            </label>
+            <label class="check"><input type="checkbox" checked="@_muted" @onchange="ToggleMute" /> Mute</label>
+            <label class="check">Volume
+                <input type="range" min="0" max="1" step="0.05" value="@_volume" @onchange="ChangeVolume" />
+            </label>
             <p class="note">Progress stays in this browser. Nothing is sent to a server.</p>
             <button class="primary" @onclick='() => Go("title")'>Back</button>
         </section>
@@ -77,6 +87,9 @@
                 <button data-tap="shield">Shield</button>
             </div>
         </div>
+        <div class="countdown" id="countdown" hidden></div>
+        <div class="floaters" id="floaters"></div>
+        <div class="fps" id="fps"></div>
         <div class="pause" id="pause" hidden>
             <p>Paused</p>
             <button class="primary" id="resume">Resume</button>
@@ -115,6 +128,9 @@
     private bool _showTouch;
     private bool _showFps;
     private bool _touchLikely;
+    private string _quality = "high";
+    private bool _muted;
+    private double _volume = 0.7;
     private DotNetObjectReference<Home>? _self;
     private bool _booted;
     private List<ResultRow> _results = new();
@@ -129,6 +145,9 @@
         _showTouch = boot.ShowTouch;
         _showFps = boot.ShowFps;
         _touchLikely = boot.TouchLikely;
+        _quality = boot.Quality;
+        _muted = boot.Muted;
+        _volume = boot.Volume;
         _booted = true;
         var hash = await JS.InvokeAsync<string>("highWire.readHash");
         if (hash is "play" or "howto" or "settings")
@@ -168,6 +187,24 @@
     {
         _showFps = e.Value is true;
         await JS.InvokeVoidAsync("highWire.saveFlag", "fps", _showFps);
+    }
+
+    private async Task ChangeQuality(ChangeEventArgs e)
+    {
+        _quality = e.Value?.ToString() == "low" ? "low" : "high";
+        await JS.InvokeVoidAsync("highWire.setQuality", _quality);
+    }
+
+    private async Task ToggleMute(ChangeEventArgs e)
+    {
+        _muted = e.Value is true;
+        await JS.InvokeVoidAsync("highWire.setMuted", _muted);
+    }
+
+    private async Task ChangeVolume(ChangeEventArgs e)
+    {
+        _volume = double.TryParse(e.Value?.ToString(), out var value) ? value : 0.7;
+        await JS.InvokeVoidAsync("highWire.setVolume", _volume);
     }
 
     [JSInvokable]
@@ -213,6 +250,9 @@
         public bool ShowTouch { get; set; }
         public bool ShowFps { get; set; }
         public bool TouchLikely { get; set; }
+        public string Quality { get; set; } = "high";
+        public bool Muted { get; set; }
+        public double Volume { get; set; }
     }
 
     private sealed class ResultRow

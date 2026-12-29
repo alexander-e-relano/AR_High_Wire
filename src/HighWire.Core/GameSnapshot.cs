@@ -14,6 +14,7 @@ public sealed class GameSnapshot
     public TellSnap[] Telegraphs { get; set; } = [];
     public HazardSnap[] Coins { get; set; } = [];
     public HudSnap Hud { get; set; } = new();
+    public EventSnap[] Events { get; set; } = [];
 
     public static GameSnapshot From(GameSimulation sim)
     {
@@ -37,7 +38,13 @@ public sealed class GameSnapshot
                 Cooldown = w.ShieldCooldownLeft / (float)GameConstants.TickRate,
                 Grace = w.GraceTicksLeft > 0,
                 Facing = w.Facing,
-                Player = w.IsPlayer
+                Player = w.IsPlayer,
+                Air = w.Mood == WalkerMood.Jumping
+                    ? 1f - w.JumpTicksLeft / (float)GameConstants.JumpTicks
+                    : 0f,
+                Fall = w.Mood == WalkerMood.Falling
+                    ? 1f - w.FallTicksLeft / (float)GameConstants.FallTicks
+                    : 0f
             }).ToArray(),
             Daggers = sim.Daggers.Select(d => new HazardSnap { Lane = d.Lane, X = d.X }).ToArray(),
             Telegraphs = sim.Telegraphs.Select(t => new TellSnap
@@ -64,7 +71,14 @@ public sealed class GameSnapshot
                     Eliminated = w.Mood == WalkerMood.Eliminated,
                     Player = w.IsPlayer
                 }).ToArray()
-            }
+            },
+            Events = sim.Events.Select(e => new EventSnap
+            {
+                Kind = e.Kind.ToString().ToLowerInvariant(),
+                Walker = e.Walker,
+                Lane = e.Lane,
+                X = e.X
+            }).ToArray()
         };
     }
 
@@ -85,6 +99,16 @@ public sealed class WalkerSnap
     public bool Grace { get; set; }
     public int Facing { get; set; }
     public bool Player { get; set; }
+    public float Air { get; set; }
+    public float Fall { get; set; }
+}
+
+public sealed class EventSnap
+{
+    public string Kind { get; set; } = "";
+    public int Walker { get; set; }
+    public int Lane { get; set; }
+    public float X { get; set; }
 }
 
 public sealed class HazardSnap
