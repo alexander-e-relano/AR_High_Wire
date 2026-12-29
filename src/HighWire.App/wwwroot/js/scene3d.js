@@ -26,8 +26,8 @@ export function createStage(canvas, quality) {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x10080c);
-    scene.fog = new THREE.FogExp2(0x1a0c10, low ? 0.01 : 0.014);
+    scene.background = new THREE.Color(0x0b0608);
+    scene.fog = new THREE.Fog(0x0c0709, low ? 22 : 18, low ? 52 : 46);
 
     const camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.1, 140);
     const cam = { x: 0, y: 15.5, z: 17.5, lookX: 0, shake: 0, intro: 1 };
@@ -139,6 +139,7 @@ export function createStage(canvas, quality) {
 
         scene.traverse(obj => {
             if (obj.userData.spin) obj.rotation.y += dt * obj.userData.spin;
+            if (obj.userData.spinZ) obj.rotation.z += dt * obj.userData.spinZ;
             if (obj.userData.bob) obj.position.y = obj.userData.baseY + Math.sin(time * 2 + obj.userData.bob) * 0.08;
         });
 
@@ -168,10 +169,11 @@ export function createStage(canvas, quality) {
             const z = laneZ(walker.lane);
             let y = sag(walker.x) + 0.02;
             if (walker.air > 0) y += Math.sin(walker.air * Math.PI) * 1.35;
-            if (falling) y -= walker.fall * 6.5;
+            if (falling) y -= walker.fall * 12.5;
 
             rig.group.position.set(x, y, z);
-            rig.group.scale.setScalar(1.85);
+            rig.group.scale.setScalar(1.9);
+            if (rig.ring) rig.ring.visible = true;
             rig.group.rotation.y = walker.facing < 0 ? Math.PI : 0;
             rig.group.rotation.z = falling ? walker.fall * 2.4 : 0;
             rig.group.rotation.x = falling ? walker.fall * 1.6 : 0;
@@ -200,10 +202,11 @@ export function createStage(canvas, quality) {
         syncPool(daggerPool, daggers.length, makeDagger);
         daggers.forEach((d, i) => {
             const mesh = daggerPool[i];
-            mesh.position.set(worldX(d.x), sag(Math.max(0, Math.min(1, d.x))) + 0.45, laneZ(d.lane));
-            mesh.scale.setScalar(2.4);
-            mesh.rotation.x += dt * 14;
-            mesh.rotation.z = Math.PI / 2;
+            mesh.position.set(worldX(d.x), sag(Math.max(0, Math.min(1, d.x))) + 0.28, laneZ(d.lane));
+            mesh.scale.setScalar(1.7);
+            mesh.rotation.z = 0;
+            mesh.rotation.y = 0;
+            mesh.rotation.x += dt * 16;
         });
 
         const coins = snap.coins || [];
@@ -305,28 +308,49 @@ export function createStage(canvas, quality) {
 }
 
 function buildArena(scene, low) {
-    const pit = new THREE.Mesh(
-        new THREE.BoxGeometry(46, 1.2, 22),
-        new THREE.MeshStandardMaterial({ color: 0x2a181c, roughness: 0.9 })
-    );
-    pit.position.y = -1.4;
-    pit.receiveShadow = !low;
-    scene.add(pit);
+    const pitMat = new THREE.MeshStandardMaterial({ color: 0x12090c, roughness: 1 });
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(48, 0.6, 24), pitMat);
+    floor.position.y = -9.2;
+    floor.receiveShadow = !low;
+    scene.add(floor);
 
-    for (let i = 0; i < 5; i++) {
-        const gear = new THREE.Mesh(
-            new THREE.TorusGeometry(1.1 + (i % 3) * 0.35, 0.18, 6, 12),
-            new THREE.MeshStandardMaterial({ color: 0x6a4038, metalness: 0.45, roughness: 0.45, emissive: 0x8a3018, emissiveIntensity: 0.7 })
-        );
-        gear.position.set(-12 + i * 6, -0.2, (i % 2 === 0 ? -2.5 : 2.8));
-        gear.rotation.x = Math.PI / 2;
-        gear.userData.spin = 0.4 + i * 0.08;
-        scene.add(gear);
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1a0e12, roughness: 0.95 });
+    for (const z of [-11.2, 11.2]) {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(48, 14, 0.6), wallMat);
+        wall.position.set(0, -2.4, z);
+        scene.add(wall);
     }
 
-    const glow = new THREE.PointLight(0xff7a3a, low ? 2.2 : 4.2, 22);
-    glow.position.set(0, 0.4, 0);
+    const cogMat = new THREE.MeshStandardMaterial({
+        color: 0x8a5840, metalness: 0.5, roughness: 0.38, emissive: 0xa03a18, emissiveIntensity: 0.75
+    });
+    const placements = [
+        [-10, -7.4, -3.2, 1.5, 10],
+        [-3, -7.8, 2.6, 1.9, 12],
+        [5, -7.2, -2.2, 1.3, 9],
+        [11, -7.6, 3.1, 1.7, 11]
+    ];
+    for (const [x, y, z, r, teeth] of placements) {
+        const cog = makeCog(r * 1.25, teeth, cogMat);
+        cog.position.set(x, y, z);
+        cog.userData.spinZ = 0.45;
+        scene.add(cog);
+    }
+
+    const pipeMat = new THREE.MeshStandardMaterial({ color: 0x3a2824, metalness: 0.4, roughness: 0.5 });
+    for (const [x, z, len] of [[-6, -5.5, 10], [4, 5.8, 12], [0, 0.2, 16]]) {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, len, 8), pipeMat);
+        pipe.rotation.z = Math.PI / 2;
+        pipe.position.set(x, -6.6, z);
+        scene.add(pipe);
+    }
+
+    const glow = new THREE.PointLight(0xff6a32, low ? 2.4 : 5.5, 28);
+    glow.position.set(0, -6.2, 0);
     scene.add(glow);
+    const glow2 = new THREE.PointLight(0xff8844, low ? 1.2 : 2.4, 18);
+    glow2.position.set(-8, -7.2, 2);
+    scene.add(glow2);
 
     for (let lane = 0; lane < 4; lane++) {
         const points = [];
@@ -347,7 +371,7 @@ function buildArena(scene, low) {
                 new THREE.CylinderGeometry(0.12, 0.16, 6.2, 6),
                 new THREE.MeshStandardMaterial({ color: 0x4a3028 })
             );
-            post.position.set(worldX(end), 2.6, LANE_Z[lane]);
+            post.position.set(worldX(end) + (end === 0 ? -0.85 : 0.85), 2.4, LANE_Z[lane]);
             post.castShadow = !low;
             scene.add(post);
         }
@@ -401,7 +425,7 @@ function addCrowd(scene) {
         for (let i = 0; i < 16; i++) {
             const person = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.45, 2, 5), mat);
             const z = row === 0 ? -8.2 : 8.2;
-            person.position.set(-14 + i * 1.9, 1.1 + row * 0.15, z + (row === 2 ? 0.8 : 0));
+            person.position.set(-14 + i * 1.9, 4.55 + row * 0.12, z + (row === 2 ? 0.8 : 0));
             person.userData.baseY = person.position.y;
             crowd.add(person);
         }
@@ -411,62 +435,138 @@ function addCrowd(scene) {
 
 function makeWalker(index) {
     const group = new THREE.Group();
-    const cloth = new THREE.MeshStandardMaterial({ color: 0x3a2428, roughness: 0.7 });
-    const accent = new THREE.MeshStandardMaterial({ color: COLORS[index], roughness: 0.55 });
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.28), cloth);
-    torso.position.y = 0.72;
+    const clothColor = [0x3a2a28, 0x4a2824, 0x243832, 0x32283c][index];
+    const cloth = new THREE.MeshStandardMaterial({ color: clothColor, roughness: 0.72 });
+    const accent = new THREE.MeshStandardMaterial({ color: COLORS[index], roughness: 0.5 });
+    const skin = new THREE.MeshStandardMaterial({ color: 0xe6c8a8, roughness: 0.6 });
+
+    const hips = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.22), cloth);
+    hips.position.y = 0.52;
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.46, 0.24), accent);
+    torso.position.y = 0.82;
     torso.castShadow = true;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), accent);
-    head.position.y = 1.18;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), skin);
+    head.position.y = 1.2;
     head.castShadow = true;
-    const sash = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.3), accent);
-    sash.position.y = 0.78;
-    const legL = limb(cloth, -0.1);
-    const legR = limb(cloth, 0.1);
-    const armL = arm(accent, -0.28);
-    const armR = arm(accent, 0.28);
+    const legL = limb(cloth, -0.09);
+    const legR = limb(cloth, 0.09);
+    const armL = arm(skin, -0.26);
+    const armR = arm(skin, 0.26);
+    group.add(hips, torso, head, legL, legR, armL, armR);
+
+    if (index === 0) {
+        const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.08, 8), accent);
+        hat.position.y = 1.36;
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.03, 8), cloth);
+        brim.position.y = 1.31;
+        group.add(hat, brim);
+    } else if (index === 1) {
+        const scarf = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.32), accent);
+        scarf.position.set(0, 1.02, 0.02);
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.28, 0.06), accent);
+        tail.position.set(0.16, 0.86, 0.12);
+        group.add(scarf, tail);
+    } else if (index === 2) {
+        const cape = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.7, 0.06), accent);
+        cape.position.set(0, 0.7, -0.2);
+        group.add(cape);
+    } else {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.7, 6), accent);
+        pole.rotation.z = Math.PI / 2;
+        pole.position.set(0, 0.95, 0.18);
+        group.add(pole);
+    }
+
     const shield = new THREE.Mesh(
-        new THREE.SphereGeometry(0.72, 12, 10),
+        new THREE.SphereGeometry(0.78, 12, 10),
         new THREE.MeshStandardMaterial({ color: 0xb9e4ff, transparent: true, opacity: 0.25, emissive: 0x88c8ff, emissiveIntensity: 0.4 })
     );
-    shield.position.y = 0.7;
+    shield.position.y = 0.75;
     shield.visible = false;
-    group.add(torso, head, sash, legL, legR, armL, armR, shield);
-    return { group, legL, legR, armL, armR, shield, wobble: 0, pendingLand: false };
+    group.add(shield);
+
+    let ring = null;
+    if (index === 0) {
+        ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.28, 0.4, 16),
+            new THREE.MeshBasicMaterial({ color: 0xf0d7a8, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.03;
+        group.add(ring);
+        group.add(makeNameTag("You"));
+    }
+
+    return { group, legL, legR, armL, armR, shield, ring, wobble: 0, pendingLand: false };
+}
+
+function makeNameTag(text) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 48;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "rgba(16,8,10,0.72)";
+    ctx.fillRect(8, 6, 112, 36);
+    ctx.fillStyle = "#f6e6cc";
+    ctx.font = "28px Palatino, Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText(text, 64, 32);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false }));
+    sprite.position.set(0, 1.7, 0);
+    sprite.scale.set(1.3, 0.48, 1);
+    return sprite;
 }
 
 function limb(mat, x) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.46, 0.12), mat);
-    mesh.position.set(x, 0.28, 0);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.46, 6), mat);
+    mesh.position.set(x, 0.26, 0);
     mesh.castShadow = true;
     return mesh;
 }
 
 function arm(mat, x) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 0.1), mat);
-    mesh.position.set(x, 0.78, 0);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.4, 6), mat);
+    mesh.position.set(x, 0.84, 0);
+    mesh.rotation.z = x < 0 ? 0.7 : -0.7;
     return mesh;
+}
+
+function makeCog(radius, teeth, mat) {
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.32, 16), mat);
+    body.rotation.x = Math.PI / 2;
+    group.add(body);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.28, radius * 0.28, 0.4, 10), mat);
+    hub.rotation.x = Math.PI / 2;
+    group.add(hub);
+    for (let i = 0; i < teeth; i++) {
+        const tooth = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.28, 0.28, 0.34), mat);
+        const a = (i / teeth) * Math.PI * 2;
+        tooth.position.set(Math.cos(a) * (radius + radius * 0.12), Math.sin(a) * (radius + radius * 0.12), 0);
+        tooth.rotation.z = a;
+        group.add(tooth);
+    }
+    return group;
 }
 
 function makeDagger() {
     const group = new THREE.Group();
-    const blade = new THREE.Mesh(
-        new THREE.ConeGeometry(0.08, 0.7, 5),
-        new THREE.MeshStandardMaterial({ color: 0xf2eee8, metalness: 0.6, roughness: 0.3, emissive: 0x442222, emissiveIntensity: 0.2 })
-    );
-    blade.rotation.z = -Math.PI / 2;
-    const hilt = new THREE.Mesh(
-        new THREE.BoxGeometry(0.16, 0.08, 0.08),
-        new THREE.MeshStandardMaterial({ color: 0x7a3030 })
-    );
-    hilt.position.x = 0.38;
+    const steel = new THREE.MeshStandardMaterial({ color: 0xf4f0ea, metalness: 0.65, roughness: 0.28, emissive: 0x331818, emissiveIntensity: 0.15 });
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.42, 6), steel);
+    tip.rotation.z = Math.PI / 2;
+    tip.position.x = -0.55;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.07, 0.16), steel);
+    blade.position.x = -0.08;
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.1), new THREE.MeshStandardMaterial({ color: 0xc4a574 }));
+    guard.position.x = 0.3;
+    const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.08), new THREE.MeshStandardMaterial({ color: 0x6a3030 }));
+    hilt.position.x = 0.48;
     const trail = new THREE.Mesh(
-        new THREE.ConeGeometry(0.12, 0.8, 5),
-        new THREE.MeshBasicMaterial({ color: 0xff5533, transparent: true, opacity: 0.28 })
+        new THREE.BoxGeometry(0.85, 0.05, 0.05),
+        new THREE.MeshBasicMaterial({ color: 0xff5533, transparent: true, opacity: 0.45 })
     );
-    trail.rotation.z = Math.PI / 2;
-    trail.position.x = 0.7;
-    group.add(blade, hilt, trail);
+    trail.position.x = 1.05;
+    group.add(tip, blade, guard, hilt, trail);
     return group;
 }
 
