@@ -33,6 +33,7 @@
     {
         <section class="panel howto">
             <h1>How to play</h1>
+            <button class="primary" @onclick='() => Go("title")'>Back</button>
             <h2>Controls</h2>
             <ul class="rules">
                 <li>Walk: A / D, or the Left and Right touch buttons</li>
@@ -53,7 +54,6 @@
                 <li>Coins are worth 40. Each remaining try is worth 200. The first finisher earns 200, split on a tie.</li>
                 <li>Stars: finish, finish with no fall, and the stage objective.</li>
             </ul>
-            <button class="primary" @onclick='() => Go("title")'>Back</button>
         </section>
     }
     else if (_screen == "stages")
@@ -185,8 +185,8 @@
                 @foreach (var row in _results)
                 {
                     <li>
-                        <strong>@row.Rank. @row.Name</strong> · @row.Total
-                        <div class="sub">@Hearts(row) · @row.Coins coins · @(row.Finished ? $"{row.FinishSeconds:0.0}s" : "no finish")</div>
+                        <strong>@row.Name</strong> · @row.Total
+                        <div class="sub">@Hearts(row) · @row.Coins @(row.Coins == 1 ? "coin" : "coins") · @(row.Finished ? $"{row.FinishSeconds:0.0}s" : "no finish")</div>
                         <div class="sub">Tries @row.TryScore · coins @row.CoinScore · first @row.FirstPlaceScore · balance @row.BalanceBonus · combo @row.ComboBonus · saves @row.SaveBonus · clear @row.ClearBonus</div>
                     </li>
                 }

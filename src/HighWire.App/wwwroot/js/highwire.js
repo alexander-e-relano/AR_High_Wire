@@ -139,8 +139,8 @@
             gauge?.classList.toggle("danger", mag >= wobbleAt);
             if (leanRead) {
                 if (me.mood === "falling") leanRead.textContent = "Falling";
-                else if (me.wobbling) leanRead.textContent = lean > 0 ? "Lean left" : "Lean right";
-                else if (mag >= wobbleAt * 0.7) leanRead.textContent = lean > 0 ? "Tipping right" : "Tipping left";
+                else if (mag >= wobbleAt) leanRead.textContent = lean > 0 ? "Lean left" : "Lean right";
+                else if (mag >= wobbleAt * 0.55) leanRead.textContent = lean > 0 ? "Right" : "Left";
                 else leanRead.textContent = "Steady";
             }
         }
@@ -189,7 +189,12 @@
     function updateCoach(snap, me) {
         const el = document.getElementById("coach");
         if (!el) return;
-        if (!running || stageIndex !== 1 || localStorage.getItem("highwire-coach") === "1" || !me) {
+        if (!running || paused || stageIndex !== 1 || localStorage.getItem("highwire-coach") === "1" || !me) {
+            el.hidden = true;
+            return;
+        }
+        if (me.x > 0.42) {
+            localStorage.setItem("highwire-coach", "1");
             el.hidden = true;
             return;
         }
@@ -494,6 +499,8 @@
         heldLean.left = heldLean.right = false;
         audio?.stopAmbient();
         setCountdownLabel("");
+        const overlay = document.getElementById("pause");
+        if (overlay) overlay.hidden = true;
         const coach = document.getElementById("coach");
         if (coach) coach.hidden = true;
         const banner = document.getElementById("banner");

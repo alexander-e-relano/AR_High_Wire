@@ -188,12 +188,14 @@ export function createStage(canvas, quality) {
         return mesh;
     });
 
-    const ropeMat = toon(0xfff6d0, { emissive: 0xe0a030, emissiveIntensity: 0.7 });
     const ropes = [];
+    const ropeMats = [];
     for (let lane = 0; lane < 4; lane++) {
-        const rope = new THREE.Mesh(ropeGeometry(lane, null, 0.13), ropeMat);
+        const mat = toon(0xfff6d0, { emissive: 0xe0a030, emissiveIntensity: 0.7 });
+        const rope = new THREE.Mesh(ropeGeometry(lane, null, 0.13), mat);
         scene.add(rope);
         ropes.push(rope);
+        ropeMats.push(mat);
     }
     let ropeStamp = "";
     const ropeDips = new THREE.InstancedMesh(
@@ -377,6 +379,11 @@ export function createStage(canvas, quality) {
             l.muzzle.visible = false;
         });
         laneLights.forEach(m => { m.material.opacity = 0; });
+        ropeMats.forEach(mat => {
+            mat.color.set(0xfff6d0);
+            mat.emissive.set(0xe0a030);
+            mat.emissiveIntensity = 0.7;
+        });
         dashMark.visible = false;
         for (let i = 0; i < 4; i++) setDip(i, false, 0, 0, 0, 0);
     }
@@ -395,7 +402,7 @@ export function createStage(canvas, quality) {
             let y = sag(Math.max(0, Math.min(1, walker.x))) + 0.02;
             if (walker.air > 0) y += Math.sin(walker.air * Math.PI) * 1.45;
             if (walker.dashing) y += 0.18;
-            if (falling) y -= walker.fall * 16.5;
+            if (falling) y -= walker.fall * 7.2;
             if (walker.mood !== "falling" && walker.mood !== "jumping") {
                 y -= 0.22 + Math.abs(walker.lean || 0) * 0.05;
             }
@@ -470,9 +477,23 @@ export function createStage(canvas, quality) {
         syncFrays(snap.frays || []);
 
         laneLights.forEach(m => { m.material.opacity = 0; });
+        ropeMats.forEach(mat => {
+            mat.color.set(0xfff6d0);
+            mat.emissive.set(0xe0a030);
+            mat.emissiveIntensity = 0.7;
+        });
         for (const item of snap.telegraphs || []) {
             const light = laneLights[item.lane];
-            if (light) light.material.opacity = 0.55 + item.progress * 0.4;
+            if (light) {
+                light.material.color.set(0xff3b3b);
+                light.material.opacity = 0.72 + item.progress * 0.25;
+            }
+            const mat = ropeMats[item.lane];
+            if (mat) {
+                mat.color.set(0xff6a4a);
+                mat.emissive.set(0xff2a2a);
+                mat.emissiveIntensity = 1.15;
+            }
         }
 
         (snap.launchers || []).forEach(state => {
@@ -695,16 +716,13 @@ export function createStage(canvas, quality) {
 
     function pickLane(px, py, snap) {
         const canvas = renderer.domElement;
-        const ndc = new THREE.Vector2((px / canvas.clientWidth) * 2 - 1, -(py / canvas.clientHeight) * 2 + 1);
-        const ray = new THREE.Raycaster();
-        ray.setFromCamera(ndc, camera);
+        const height = canvas.clientHeight || 720;
         let best = null;
-        let bestDist = 1.4;
+        let bestDist = 56;
         for (let lane = 0; lane < 4; lane++) {
-            const point = new THREE.Vector3();
-            const target = new THREE.Vector3(0, sag(0.5), LANE_Z[lane]);
-            const dist = ray.ray.distanceToPoint(target);
-            ray.ray.closestPointToPoint(target, point);
+            const v = new THREE.Vector3(0, sag(0.5), LANE_Z[lane]).project(camera);
+            const sy = (-v.y * 0.5 + 0.5) * height;
+            const dist = Math.abs(sy - py);
             if (dist < bestDist) {
                 bestDist = dist;
                 best = lane;
@@ -1526,8 +1544,8 @@ function makeWalker(index) {
         ring.userData.skipOutline = true;
         group.add(ring);
     }
-    const tag = makeNameTag(index === 0 ? "You" : ["", "Wren", "Holt", "Sable"][index]);
-    group.add(tag);
+    const tag = index === 0 ? makeNameTag("You") : null;
+    if (tag) group.add(tag);
 
     const gauge = makeBalanceGauge();
     gauge.visible = index === 0;
@@ -1631,7 +1649,7 @@ function makeDagger() {
     trail.position.x = 1.02;
     trail.userData.skipOutline = true;
     group.add(tip, blade, guard, hilt, trail);
-    group.scale.setScalar(2.05);
+    group.scale.setScalar(2.45);
     return group;
 }
 
