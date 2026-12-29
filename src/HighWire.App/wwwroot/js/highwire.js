@@ -218,9 +218,9 @@
             stage: stageIndex,
             total: player?.total || 0,
             stars: player?.finished ? ((me?.falls || 0) === 0 ? 2 : 1) : 0,
-            falls: me ? (3 - (player?.triesLeft ?? 3)) : 0,
-            saves: me?.combo,
-            combo: me?.combo || 0,
+            falls: Math.max(0, 3 - (player?.triesLeft ?? 3)),
+            saves: player?.saveBonus ? 1 : 0,
+            combo: Math.round((player?.comboBonus || 0) / 15),
             daily: false
         });
         const finish = player && player.finished ? player.finishSeconds : null;
