@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>High Wire</title>
+    <script>
+        sessionStorage.setItem(
+            "highwire-redirect",
+            location.pathname + location.search + location.hash
+        );
+        location.replace("/AR_High_Wire/");
+    </script>
+</head>
+<body>
+    <p>Returning to High Wire…</p>
+</body>
+</html>

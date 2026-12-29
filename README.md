@@ -1,2 +1,60 @@
-# AR_High_Wire
-High Wire: a dark-carnival tightrope dodging game. C# Blazor WebAssembly game rules + JS canvas renderer, on GitHub Pages.
+# High Wire
+
+High Wire is an original browser game. Four walkers cross parallel tightropes above a pit, dodge telegraphed blades, collect coins, and try to reach the far platform before a 60-second clock runs out.
+
+Fan-made, inspired by a carnival tightrope minigame. Not affiliated with Valve.
+
+Live build: https://alexander-e-relano.github.io/AR_High_Wire/
+
+## Controls
+
+| Action | Keyboard | Touch |
+| --- | --- | --- |
+| Move left / right | A / D or Left / Right | Left, Right |
+| Jump to the rope above | W, Up, or Q | Jump up |
+| Jump to the rope below | S, Down, or Space | Jump down |
+| Shield | E or Shift | Shield |
+| Pause | Esc | — |
+
+The round also pauses when the window loses focus. On a phone held in portrait, rotate to landscape.
+
+Add `?seed=123` to the URL to replay the same dagger and coin pattern.
+
+## Rules
+
+- Four ropes, a start platform on the left, and a finish platform on the right.
+- You and three rivals each start on a rope. Rivals play at cautious, average, and reckless skill.
+- Blades launch from the right along one rope. A glow at the right end of that rope appears about one second before the throw. Patterns grow from single throws to bursts and several ropes at once.
+- Coins sit or drift on the ropes. Each coin is worth 40.
+- Jump moves you to a neighbouring rope. Shield grants 2 seconds of immunity and then cools down for 12 seconds.
+- A hit drops you into the pit, costs one of three tries, and returns you to the start. Zero tries eliminates you for the round.
+- Walkers who finish stand safely on the right platform until the round ends.
+- Score: 200 per remaining try, 40 per coin, and 200 for first place. A first-place tie splits the 200.
+- Personal best score and best finish time are stored in the browser.
+
+## Architecture
+
+- `HighWire.Core` — pure C# rules. A seeded 60 Hz simulation owns walkers, daggers, telegraphs, coins, collisions, abilities, rival decisions, and scoring. No Blazor dependency.
+- `HighWire.App` — Blazor WebAssembly screens (title, how to play, settings, HUD, results). A small canvas script runs the animation frame loop, sends one input mask into C#, and draws the returned snapshot.
+- `HighWire.Core.Tests` — xUnit coverage for hits, shield timing, jump bounds, coins, the timer, elimination, scoring ties, seed determinism, and rival bounds.
+
+## Run and test
+
+Requires the .NET 10 SDK.
+
+```bash
+dotnet test HighWire.slnx
+dotnet run --project src/HighWire.App
+```
+
+Publish a Release build:
+
+```bash
+dotnet publish src/HighWire.App/HighWire.App.csproj -c Release -o publish
+```
+
+The site files are in `publish/wwwroot`. GitHub Pages is deployed by `.github/workflows/pages.yml` after the tests pass. The published `index.html` uses `<base href="/AR_High_Wire/" />`.
+
+## Note
+
+Fan-made, inspired by a carnival tightrope minigame. Not affiliated with Valve.

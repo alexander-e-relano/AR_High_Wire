@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HighWire.App/HighWire.App.csproj" />
+    <Project Path="src/HighWire.Core/HighWire.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HighWire.Core.Tests/HighWire.Core.Tests.csproj" />
+  </Folder>
+</Solution>

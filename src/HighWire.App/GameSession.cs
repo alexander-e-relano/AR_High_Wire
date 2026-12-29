@@ -1,0 +1,76 @@
+using System.Text.Json;
+using HighWire.Core;
+using Microsoft.JSInterop;
+
+namespace HighWire.App;
+
+public static class GameSession
+{
+    private static GameSimulation? _sim;
+
+    [JSInvokable]
+    public static void Begin(int seed)
+    {
+        _sim = new GameSimulation(seed);
+        _sim.Start();
+    }
+
+    [JSInvokable]
+    public static string Step(int mask)
+    {
+        if (_sim is null)
+            return "{}";
+
+        var move = 0;
+        if ((mask & 1) != 0) move -= 1;
+        if ((mask & 2) != 0) move += 1;
+        _sim.SetPlayerCommand(new PlayerCommand(
+            move,
+            (mask & 4) != 0,
+            (mask & 8) != 0,
+            (mask & 16) != 0));
+        _sim.Step();
+        return GameSnapshot.From(_sim).ToJson();
+    }
+
+    [JSInvokable]
+    public static void SetPaused(bool paused) => _sim?.SetPaused(paused);
+
+    [JSInvokable]
+    public static string ResultsJson()
+    {
+        if (_sim is null)
+            return "[]";
+        return JsonSerializer.Serialize(_sim.Results().Select(line => new ResultDto
+        {
+            Name = line.Name,
+            Rank = line.Rank,
+            TriesLeft = line.TriesLeft,
+            Coins = line.Coins,
+            TryScore = line.TryScore,
+            CoinScore = line.CoinScore,
+            FirstPlaceScore = line.FirstPlaceScore,
+            Total = line.Total,
+            Finished = line.Finished,
+            Eliminated = line.Eliminated,
+            FinishSeconds = line.FinishSeconds,
+            Player = line.Index == GameConstants.PlayerIndex
+        }), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+    }
+
+    private sealed class ResultDto
+    {
+        public string Name { get; set; } = "";
+        public int Rank { get; set; }
+        public int TriesLeft { get; set; }
+        public int Coins { get; set; }
+        public int TryScore { get; set; }
+        public int CoinScore { get; set; }
+        public int FirstPlaceScore { get; set; }
+        public int Total { get; set; }
+        public bool Finished { get; set; }
+        public bool Eliminated { get; set; }
+        public float? FinishSeconds { get; set; }
+        public bool Player { get; set; }
+    }
+}
