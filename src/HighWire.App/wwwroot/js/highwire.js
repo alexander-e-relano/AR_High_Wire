@@ -100,7 +100,7 @@
     }
 
     function defaultQuality() {
-        return (matchMedia("(pointer: coarse)").matches || window.innerWidth < 820) ? "low" : "high";
+        return (matchMedia("(pointer: coarse)").matches || window.innerWidth < 960) ? "low" : "high";
     }
 
     function resetHud() {
@@ -114,6 +114,18 @@
         if (combo) combo.textContent = "0";
         const leanRead = document.getElementById("lean-read");
         if (leanRead) leanRead.textContent = "Steady";
+        const names = ["", "Calm span", "Gust line", "Swaying ropes", "Pendulum run", "Finale"];
+        const diffs = ["easy", "normal", "hard"];
+        const stageLabel = document.getElementById("stage-label");
+        if (stageLabel) stageLabel.textContent = (names[stageIndex] || "Stage") + " · " + (diffs[difficulty] || "normal");
+        const board = document.getElementById("board");
+        if (board) {
+            board.innerHTML = ["You", "Wren", "Holt", "Sable"].map(name =>
+                `<div class="${name === "You" ? "you" : ""}"><span>${name}</span><span>600</span></div>`
+            ).join("");
+        }
+        const progress = document.getElementById("rope-progress");
+        if (progress) progress.style.width = "0%";
     }
 
     function updateHud(snap) {
@@ -295,7 +307,7 @@
     }
 
     function setPaused(next) {
-        if (!running || ended || countdown > 0) return;
+        if (!running || ended) return;
         paused = next;
         DotNet.invokeMethod("HighWire.App", "SetPaused", paused);
         const overlay = document.getElementById("pause");
@@ -357,6 +369,10 @@
         }
 
         if (countdown > 0) {
+            if (paused) {
+                if (stage) stage.render(null, dt / 1000, false);
+                return;
+            }
             countdown -= dt / 1000;
             const n = Math.ceil(countdown);
             const label = countdown > 0.35 ? String(Math.max(1, n)) : "GO";
@@ -556,7 +572,7 @@
                 bestTime: best.time ?? null,
                 showTouch: flag("touch"),
                 showFps: flag("fps"),
-                touchLikely: matchMedia("(pointer: coarse)").matches || window.innerWidth < 820,
+                touchLikely: matchMedia("(pointer: coarse)").matches || window.innerWidth < 960,
                 quality,
                 muted: sound.muted,
                 volume: sound.volume
@@ -565,7 +581,7 @@
         readHash: () => hashScreen(),
         writeHash(screen) {
             const next = screen ? "#/" + screen : "#/";
-            if (location.hash !== next) history.replaceState(null, "", next);
+            if (location.hash !== next) history.replaceState(null, "", location.pathname + location.search + next);
         },
         saveFlag(name, on) { localStorage.setItem("highwire-" + name, on ? "1" : "0"); },
         async setQuality(value) {
@@ -587,7 +603,7 @@
             showFps = !!fpsOn;
             audio.unlock();
             const touch = document.getElementById("touch");
-            if (touch) touch.hidden = !(forceTouch || matchMedia("(pointer: coarse)").matches || window.innerWidth < 820);
+            if (touch) touch.hidden = !(forceTouch || matchMedia("(pointer: coarse)").matches || window.innerWidth < 960);
             bindTouch();
             layoutGuard();
             const params = new URLSearchParams(location.search);
