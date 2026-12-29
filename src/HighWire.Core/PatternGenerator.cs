@@ -1,8 +1,8 @@
 namespace HighWire.Core;
 
 /// <summary>
-/// Builds the dagger and coin timeline for a round. The same seed always
-/// produces the same schedule.
+/// Builds the dagger, coin, hazard, and rune timeline for a round.
+/// The same seed always produces the same schedule.
 /// </summary>
 public static class PatternGenerator
 {
@@ -11,6 +11,10 @@ public static class PatternGenerator
         var rng = new Random(seed);
         var daggers = new List<DaggerCue>();
         var coins = new List<CoinCue>();
+        var pendulums = new List<PendulumCue>();
+        var gusts = new List<GustCue>();
+        var frays = new List<FrayCue>();
+        var runes = new List<RuneCue>();
 
         // Opening coin on the player's rope so the first steps can score.
         coins.Add(new CoinCue(0, 1, 0.14f, 0f));
@@ -67,14 +71,46 @@ public static class PatternGenerator
                 daggers.Add(new DaggerCue(telegraph, lane));
         }
 
+        // Pendulums begin after the opening blades so the first seconds stay readable.
+        var pendulumTick = 240;
+        while (pendulumTick < GameConstants.RoundTicks - 120)
+        {
+            var lane = rng.Next(GameConstants.LaneCount);
+            var x = 0.28f + (float)rng.NextDouble() * 0.46f;
+            pendulums.Add(new PendulumCue(pendulumTick, lane, x));
+            pendulumTick += 150 + rng.Next(50);
+        }
+
+        var gustTick = 320;
+        while (gustTick < GameConstants.RoundTicks - 140)
+        {
+            gusts.Add(new GustCue(gustTick, rng.Next(GameConstants.LaneCount)));
+            gustTick += 210 + rng.Next(70);
+        }
+
+        // One frayed stretch per rope, staggered so a hop can find a clearer line.
+        for (var lane = 0; lane < GameConstants.LaneCount; lane++)
+        {
+            var x0 = 0.30f + lane * 0.08f + (float)rng.NextDouble() * 0.04f;
+            frays.Add(new FrayCue(lane, x0, Math.Min(0.92f, x0 + 0.12f)));
+        }
+
+        runes.Add(new RuneCue(80, 1, 0.24f, RuneKind.Haste));
+        runes.Add(new RuneCue(200, 0, 0.40f, RuneKind.Ward));
+        runes.Add(new RuneCue(360, 2, 0.52f, RuneKind.Haste));
+        runes.Add(new RuneCue(520, 3, 0.46f, RuneKind.Ward));
+        runes.Add(new RuneCue(700, rng.Next(GameConstants.LaneCount), 0.62f, RuneKind.Haste));
+
         daggers.Sort((a, b) => a.TelegraphTick != b.TelegraphTick
             ? a.TelegraphTick.CompareTo(b.TelegraphTick)
             : a.Lane.CompareTo(b.Lane));
         coins.Sort((a, b) => a.SpawnTick != b.SpawnTick
             ? a.SpawnTick.CompareTo(b.SpawnTick)
             : a.Lane.CompareTo(b.Lane));
+        pendulums.Sort((a, b) => a.TelegraphTick.CompareTo(b.TelegraphTick));
+        gusts.Sort((a, b) => a.StartTick.CompareTo(b.StartTick));
 
-        return new RoundSchedule(daggers, coins);
+        return new RoundSchedule(daggers, coins, pendulums, gusts, frays, runes);
     }
 
     private static void AddSingle(List<DaggerCue> daggers, Random rng, int tick)

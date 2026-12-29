@@ -66,6 +66,8 @@ public class SimulationTests
     {
         var sim = Started(EmptySchedule());
         var player = sim.Walkers[0];
+        foreach (var rival in sim.Walkers.Skip(1))
+            rival.X = 0.6f;
 
         // Player starts on lane 1. Walk the check from the top rope.
         player.Lane = 0;

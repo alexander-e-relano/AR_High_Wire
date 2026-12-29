@@ -1,7 +1,7 @@
 (function () {
     const keys = new Set();
     const held = { left: false, right: false };
-    let taps = { up: false, down: false, shield: false };
+    let taps = { up: false, down: false, shield: false, dash: false, encore: false };
     let running = false;
     let paused = false;
     let raf = 0;
@@ -68,6 +68,12 @@
             else if (snap.hud.cooldown > 0) shield.textContent = Math.ceil(snap.hud.cooldown) + "s";
             else shield.textContent = "Ready";
         }
+        setAbility("ability-hop", "Hop", true, 0, 1);
+        setAbility("ability-shield", snap.hud.shield > 0 ? snap.hud.shield.toFixed(1) + "s" : "Shield", snap.hud.cooldown <= 0 || snap.hud.shield > 0, snap.hud.cooldown, snap.hud.cooldownMax || 12);
+        setAbility("ability-dash", snap.hud.dashCooldown > 0 ? Math.ceil(snap.hud.dashCooldown) + "s" : "Dash", snap.hud.dashCooldown <= 0, snap.hud.dashCooldown, snap.hud.dashCooldownMax || 6);
+        setAbility("ability-encore", snap.hud.encoreReady ? "Encore" : "Spent", snap.hud.encoreReady, snap.hud.encoreReady ? 0 : 1, 1);
+        const haste = document.getElementById("haste");
+        if (haste) haste.textContent = snap.hud.haste > 0 ? snap.hud.haste.toFixed(1) + "s" : "—";
         const board = document.getElementById("board");
         if (board) {
             board.innerHTML = (snap.hud.board || []).map(row => {
@@ -75,6 +81,19 @@
                 const mark = row.finished ? " · safe" : row.eliminated ? " · out" : "";
                 return `<div class="${cls}"><span>${row.name}${mark}</span><span>${row.score}</span></div>`;
             }).join("");
+        }
+    }
+
+    function setAbility(id, label, ready, cooldown, max) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const text = el.querySelector("strong");
+        if (text) text.textContent = label;
+        el.classList.toggle("cooling", !ready);
+        const sweep = el.querySelector(".sweep");
+        if (sweep) {
+            const t = max > 0 ? Math.max(0, Math.min(1, cooldown / max)) : 0;
+            sweep.style.setProperty("--cool", String(t));
         }
     }
 
@@ -95,6 +114,13 @@
             else if (ev.kind === "shield" && ev.walker === 0) audio.shield();
             else if (ev.kind === "hit") { audio.fall(); audio.gasp(); }
             else if (ev.kind === "finish") audio.cheer();
+            else if (ev.kind === "dash" && ev.walker === 0) audio.dash();
+            else if (ev.kind === "deflect") audio.deflect();
+            else if (ev.kind === "encore" && ev.walker === 0) audio.encore();
+            else if (ev.kind === "bump") audio.bump();
+            else if (ev.kind === "rune" && ev.walker === 0) audio.rune();
+            else if (ev.kind === "gust") audio.gust();
+            else if (ev.kind === "telegraph") audio.wind();
         }
         window.highWireEvents = snap.events;
     }
@@ -106,7 +132,9 @@
         if (taps.up) mask |= 4;
         if (taps.down) mask |= 8;
         if (taps.shield) mask |= 16;
-        taps = { up: false, down: false, shield: false };
+        if (taps.dash) mask |= 32;
+        if (taps.encore) mask |= 64;
+        taps = { up: false, down: false, shield: false, dash: false, encore: false };
         return mask;
     }
 
@@ -207,15 +235,17 @@
     }
 
     function onKey(e, down) {
-        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(e.code)) e.preventDefault();
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space", "KeyQ", "KeyW", "KeyE", "KeyR"].includes(e.code)) e.preventDefault();
         if (down) keys.add(e.code);
         else keys.delete(e.code);
         if (!down) return;
         if (e.code === "Escape") { setPaused(!paused); return; }
         if (paused || !running || countdown > 0) return;
-        if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "KeyQ") taps.up = true;
+        if (e.code === "ArrowUp" || e.code === "KeyQ") taps.up = true;
         if (e.code === "ArrowDown" || e.code === "KeyS" || e.code === "Space") taps.down = true;
-        if (e.code === "KeyE" || e.code === "ShiftLeft" || e.code === "ShiftRight") taps.shield = true;
+        if (e.code === "KeyW" || e.code === "ShiftLeft" || e.code === "ShiftRight") taps.shield = true;
+        if (e.code === "KeyE") taps.dash = true;
+        if (e.code === "KeyR") taps.encore = true;
     }
 
     function bindTouch() {
@@ -234,6 +264,8 @@
                 if (tap === "up") taps.up = true;
                 if (tap === "down") taps.down = true;
                 if (tap === "shield") taps.shield = true;
+                if (tap === "dash") taps.dash = true;
+                if (tap === "encore") taps.encore = true;
             };
         });
         const resume = document.getElementById("resume");

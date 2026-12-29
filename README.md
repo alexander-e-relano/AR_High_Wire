@@ -11,9 +11,11 @@ Live build: https://alexander-e-relano.github.io/AR_High_Wire/
 | Action | Keyboard | Touch |
 | --- | --- | --- |
 | Move left / right | A / D or Left / Right | Left, Right |
-| Jump to the rope above | W, Up, or Q | Jump up |
-| Jump to the rope below | S, Down, or Space | Jump down |
-| Shield | E or Shift | Shield |
+| Hop to the rope above | Q or Up | Hop up |
+| Hop to the rope below | S, Down, or Space | Hop down |
+| Shield | W or Shift | Shield |
+| Dash | E | Dash |
+| Encore | R | Encore |
 | Pause | Esc | — |
 
 The round also pauses when the window loses focus. On a phone held in portrait, rotate to landscape.
@@ -24,9 +26,11 @@ Add `?seed=123` to the URL to replay the same dagger and coin pattern.
 
 - Four ropes, a start platform on the left, and a finish platform on the right.
 - You and three rivals each start on a rope. Rivals play at cautious, average, and reckless skill.
-- Blades launch from the right along one rope. A glow at the right end of that rope appears about one second before the throw. Patterns grow from single throws to bursts and several ropes at once.
-- Coins sit or drift on the ropes. Each coin is worth 40.
-- Jump moves you to a neighbouring rope. Shield grants 2 seconds of immunity and then cools down for 12 seconds.
+- Launchers on the finish side wind up and light a rope about one second before a blade flies toward the start. Patterns grow from single throws to bursts and several ropes at once.
+- Pendulums mark a point on a rope, then strike. Gusts push walkers back. Frayed stretches slow anyone standing on them.
+- Coins sit or drift on the ropes. Each coin is worth 40. Haste runes raise walk speed. Ward runes grant a short shield. Runes do not add gold.
+- Hop moves you to a neighbouring rope. Shield grants 2 seconds of protection, deflects a blade, and then cools down for 12 seconds. Dash bursts forward and cools down for 6 seconds. Encore can be used once per round.
+- Walkers who share a rope and overlap shove apart. The walker farther from the finish is staggered unless shielded.
 - A hit drops you into the pit, costs one of three tries, and returns you to the start. Zero tries eliminates you for the round.
 - Walkers who finish stand safely on the right platform until the round ends.
 - Score: 200 per remaining try, 40 per coin, and 200 for first place. A first-place tie splits the 200.
@@ -37,7 +41,8 @@ Add `?seed=123` to the URL to replay the same dagger and coin pattern.
 
 - `HighWire.Core` — pure C# rules. A seeded 60 Hz simulation owns walkers, daggers, telegraphs, coins, collisions, abilities, rival decisions, and scoring. No Blazor dependency.
 - `HighWire.App` — Blazor WebAssembly screens (title, how to play, settings, HUD, results). A Three.js scene renders each simulation snapshot. Three.js 0.170.0 is vendored under `wwwroot/js/vendor`. Procedural WebAudio starts after the first click.
-- `HighWire.Core.Tests` — xUnit coverage for hits, shield timing, jump bounds, coins, the timer, elimination, scoring ties, seed determinism, rival bounds, and the events the renderer consumes.
+- `HighWire.Core.Tests` — xUnit coverage for hits, shield timing and deflects, jump bounds, coins, dash, encore, bumps, pendulums, gusts, frays, runes, launchers, the timer, elimination, scoring ties, seed determinism, rival bounds, and the events the renderer consumes.
+- `docs/overhaul-plan.md` — the review and plan written before this revision.
 
 Settings include quality (High/Low), mute, and volume. Phones start on Low.
 

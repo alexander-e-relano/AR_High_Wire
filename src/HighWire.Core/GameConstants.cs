@@ -28,6 +28,36 @@ public static class GameConstants
     public const float WalkerHalfWidth = 0.016f;
     public const float DaggerHalfWidth = 0.026f;
     public const float CoinRadius = 0.018f;
+    public const float RuneRadius = 0.022f;
+
+    public const float DashDistance = 0.11f;
+    public const int DashTicks = 8;
+    public const float DashCooldown = 6f;
+    public const int DashCooldownTicks = 360;
+
+    public const float EncoreSeconds = 1.5f;
+    public const int EncoreTicks = 90;
+    public const float EncoreSpeed = 1.65f;
+    public const float EncoreClearRadius = 0.16f;
+    public const int EncoreGraceTicks = 36;
+
+    public const int HasteTicks = 180;
+    public const float HasteSpeed = 1.4f;
+    public const int WardShieldTicks = 90;
+
+    public const float BumpRadius = 0.03f;
+    public const float BumpPush = 0.024f;
+    public const int StaggerTicks = 18;
+    public const int BumpImmunityTicks = 72;
+
+    public const int PendulumTelegraphTicks = 48;
+    public const int PendulumStrikeTicks = 22;
+    public const float PendulumHalfWidth = 0.03f;
+
+    public const int GustTicks = 78;
+    public const float GustPushSpeed = 0.12f;
+
+    public const float FraySpeed = 0.55f;
 
     public const int TelegraphTicks = TickRate; // 1.0s
     public const int JumpTicks = 20;            // 0.333s
@@ -35,4 +65,5 @@ public static class GameConstants
     public const int ShieldCooldownTicks = 720; // 12.0s
     public const int FallTicks = 51;
     public const int RespawnGraceTicks = 69;
+    public const int LauncherFireTicks = 14;
 }

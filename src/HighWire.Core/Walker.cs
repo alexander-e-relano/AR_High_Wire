@@ -53,9 +53,20 @@ public sealed class Walker
     public int Facing { get; set; } = 1;
     public int PendingMove { get; set; }
 
+    public int DashTicksLeft { get; set; }
+    public int DashCooldownLeft { get; set; }
+    public int EncoreTicksLeft { get; set; }
+    public bool EncoreUsed { get; set; }
+    public int HasteTicksLeft { get; set; }
+    public int StaggerTicksLeft { get; set; }
+    public int BumpImmunityTicksLeft { get; set; }
+    public int HitFlashTicksLeft { get; set; }
+
     public bool IsSafe => Mood is WalkerMood.Finished or WalkerMood.Eliminated or WalkerMood.Falling;
     public bool IsGrounded => Mood is WalkerMood.Ready or WalkerMood.Running;
     public bool ShieldActive => ShieldTicksLeft > 0;
+    public bool Dashing => DashTicksLeft > 0;
+    public bool Protected => ShieldActive || GraceTicksLeft > 0 || Dashing;
 
     public float LanePosition
     {
@@ -68,6 +79,8 @@ public sealed class Walker
         }
     }
 
+    public float DashTargetX => Math.Clamp(X + GameConstants.DashDistance, 0f, 1f);
+
     public void ResetToStart()
     {
         X = 0f;
@@ -76,7 +89,14 @@ public sealed class Walker
         ShieldTicksLeft = 0;
         FallTicksLeft = 0;
         GraceTicksLeft = GameConstants.RespawnGraceTicks;
+        DashTicksLeft = 0;
+        EncoreTicksLeft = 0;
+        HasteTicksLeft = 0;
+        StaggerTicksLeft = 0;
+        BumpImmunityTicksLeft = 0;
+        HitFlashTicksLeft = 0;
         Mood = WalkerMood.Ready;
         Facing = 1;
+        PendingMove = 0;
     }
 }

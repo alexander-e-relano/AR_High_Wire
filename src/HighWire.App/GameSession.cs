@@ -28,7 +28,9 @@ public static class GameSession
             move,
             (mask & 4) != 0,
             (mask & 8) != 0,
-            (mask & 16) != 0));
+            (mask & 16) != 0,
+            (mask & 32) != 0,
+            (mask & 64) != 0));
         _sim.Step();
         return GameSnapshot.From(_sim).ToJson();
     }

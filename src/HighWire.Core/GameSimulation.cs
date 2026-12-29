@@ -15,8 +15,16 @@ public sealed class GameSimulation
     private readonly List<Dagger> _daggers = new();
     private readonly List<Telegraph> _telegraphs = new();
     private readonly List<Coin> _coins = new();
+    private readonly List<Pendulum> _pendulums = new();
+    private readonly List<Gust> _gusts = new();
+    private readonly List<Fray> _frays = new();
+    private readonly List<Rune> _runes = new();
+    private readonly Launcher[] _launchers;
     private int _daggerCursor;
     private int _coinCursor;
+    private int _pendulumCursor;
+    private int _gustCursor;
+    private int _runeCursor;
     private PlayerCommand _player;
     private readonly List<SimEvent> _events = new();
 
@@ -28,6 +36,15 @@ public sealed class GameSimulation
         _brains = new RivalBrain[GameConstants.WalkerCount];
         for (var i = 1; i < GameConstants.WalkerCount; i++)
             _brains[i] = new RivalBrain(seed * 31 + i * 17, Walkers[i].Skill);
+        _launchers = new Launcher[GameConstants.LaneCount];
+        for (var lane = 0; lane < GameConstants.LaneCount; lane++)
+            _launchers[lane] = new Launcher { Lane = lane };
+        foreach (var fray in _schedule.Frays)
+        {
+            if (fray.Lane < 0 || fray.Lane >= GameConstants.LaneCount)
+                continue;
+            _frays.Add(new Fray { Lane = fray.Lane, X0 = Math.Min(fray.X0, fray.X1), X1 = Math.Max(fray.X0, fray.X1) });
+        }
         Phase = RoundPhase.Ready;
         TicksLeft = GameConstants.RoundTicks;
     }
@@ -40,6 +57,11 @@ public sealed class GameSimulation
     public IReadOnlyList<Dagger> Daggers => _daggers;
     public IReadOnlyList<Telegraph> Telegraphs => _telegraphs;
     public IReadOnlyList<Coin> Coins => _coins;
+    public IReadOnlyList<Pendulum> Pendulums => _pendulums;
+    public IReadOnlyList<Gust> Gusts => _gusts;
+    public IReadOnlyList<Fray> Frays => _frays;
+    public IReadOnlyList<Rune> Runes => _runes;
+    public IReadOnlyList<Launcher> Launchers => _launchers;
     public IReadOnlyList<SimEvent> Events => _events;
 
     public float TimeLeftSeconds => TicksLeft / (float)GameConstants.TickRate;
@@ -81,10 +103,15 @@ public sealed class GameSimulation
         foreach (var walker in Walkers)
             AdvanceWalker(walker);
 
+        ApplyGusts();
+        ResolveBumps();
+
         SpawnFromSchedule();
         AdvanceHazards();
         ResolveHits();
+        ResolvePendulumHits();
         ResolveCoins();
+        ResolveRunes();
         ResolveFinishes();
 
         if (TicksLeft <= 0 || EveryoneSettled())
@@ -105,12 +132,30 @@ public sealed class GameSimulation
     {
         var parts = new List<string> { Tick.ToString(), TicksLeft.ToString(), Phase.ToString() };
         foreach (var w in Walkers)
-            parts.Add($"{w.Index}:{w.X:F4}:{w.Lane}:{w.Tries}:{w.Coins}:{w.Mood}:{w.FinishTick}:{w.ShieldTicksLeft}");
+            parts.Add($"{w.Index}:{w.X:F4}:{w.Lane}:{w.Tries}:{w.Coins}:{w.Mood}:{w.FinishTick}:{w.ShieldTicksLeft}:{w.DashCooldownLeft}:{w.EncoreUsed}:{w.HasteTicksLeft}:{w.StaggerTicksLeft}");
         foreach (var d in _daggers)
             parts.Add($"d:{d.Lane}:{d.X:F4}");
         foreach (var c in _coins)
             parts.Add($"c:{c.Lane}:{c.X:F4}");
+        foreach (var p in _pendulums)
+            parts.Add($"p:{p.Lane}:{p.X:F4}:{p.TelegraphTicksLeft}:{p.StrikeTicksLeft}");
+        foreach (var g in _gusts)
+            parts.Add($"g:{g.Lane}:{g.TicksLeft}");
+        foreach (var r in _runes)
+            parts.Add($"r:{r.Lane}:{r.X:F4}:{r.Kind}");
         return string.Join("|", parts);
+    }
+
+    public bool OnFray(Walker walker)
+    {
+        if (!walker.IsGrounded)
+            return false;
+        foreach (var fray in _frays)
+        {
+            if (fray.Lane == walker.Lane && walker.X >= fray.X0 && walker.X <= fray.X1)
+                return true;
+        }
+        return false;
     }
 
     private static Walker[] CreateWalkers()
@@ -132,16 +177,17 @@ public sealed class GameSimulation
             return;
         }
 
+        if (walker.Dashing)
+        {
+            walker.PendingMove = 0;
+            return;
+        }
+
         if (walker.Mood == WalkerMood.Jumping)
         {
             walker.Facing = command.Move == 0 ? walker.Facing : Math.Sign(command.Move);
             walker.PendingMove = Math.Clamp(command.Move, -1, 1);
-            if (command.Shield && walker.ShieldCooldownLeft == 0 && walker.ShieldTicksLeft == 0)
-            {
-                walker.ShieldTicksLeft = GameConstants.ShieldTicks;
-                walker.ShieldCooldownLeft = GameConstants.ShieldCooldownTicks;
-                Emit(SimEventKind.Shield, walker);
-            }
+            TryShield(walker, command.Shield);
             return;
         }
 
@@ -149,12 +195,18 @@ public sealed class GameSimulation
         if (command.Move != 0)
             walker.Facing = Math.Sign(command.Move);
 
-        if (command.Shield && walker.ShieldCooldownLeft == 0 && walker.ShieldTicksLeft == 0)
-        {
-            walker.ShieldTicksLeft = GameConstants.ShieldTicks;
-            walker.ShieldCooldownLeft = GameConstants.ShieldCooldownTicks;
-            Emit(SimEventKind.Shield, walker);
-        }
+        TryShield(walker, command.Shield);
+
+        if (walker.StaggerTicksLeft > 0)
+            return;
+
+        if (command.Encore)
+            TryEncore(walker);
+        if (command.Dash)
+            TryDash(walker);
+
+        if (walker.Dashing)
+            return;
 
         if (command.JumpUp)
             TryJump(walker, -1);
@@ -162,9 +214,45 @@ public sealed class GameSimulation
             TryJump(walker, 1);
     }
 
+    private void TryShield(Walker walker, bool pressed)
+    {
+        if (!pressed || walker.ShieldCooldownLeft != 0 || walker.ShieldTicksLeft != 0)
+            return;
+        walker.ShieldTicksLeft = GameConstants.ShieldTicks;
+        walker.ShieldCooldownLeft = GameConstants.ShieldCooldownTicks;
+        Emit(SimEventKind.Shield, walker);
+    }
+
+    private void TryDash(Walker walker)
+    {
+        if (!walker.IsGrounded || walker.DashCooldownLeft > 0 || walker.Dashing)
+            return;
+        walker.DashTicksLeft = GameConstants.DashTicks;
+        walker.DashCooldownLeft = GameConstants.DashCooldownTicks;
+        walker.PendingMove = 0;
+        walker.Facing = 1;
+        Emit(SimEventKind.Dash, walker);
+    }
+
+    private void TryEncore(Walker walker)
+    {
+        if (!walker.IsGrounded || walker.EncoreUsed)
+            return;
+        walker.EncoreUsed = true;
+        walker.EncoreTicksLeft = GameConstants.EncoreTicks;
+        walker.GraceTicksLeft = Math.Max(walker.GraceTicksLeft, GameConstants.EncoreGraceTicks);
+        for (var i = _daggers.Count - 1; i >= 0; i--)
+        {
+            var dagger = _daggers[i];
+            if (dagger.Lane == walker.Lane && Math.Abs(dagger.X - walker.X) <= GameConstants.EncoreClearRadius)
+                _daggers.RemoveAt(i);
+        }
+        Emit(SimEventKind.Encore, walker);
+    }
+
     private void TryJump(Walker walker, int delta)
     {
-        if (!walker.IsGrounded)
+        if (!walker.IsGrounded || walker.StaggerTicksLeft > 0)
             return;
         var target = walker.Lane + delta;
         if (target < 0 || target >= GameConstants.LaneCount)
@@ -178,12 +266,7 @@ public sealed class GameSimulation
 
     private void AdvanceWalker(Walker walker)
     {
-        if (walker.ShieldTicksLeft > 0)
-            walker.ShieldTicksLeft--;
-        if (walker.ShieldCooldownLeft > 0)
-            walker.ShieldCooldownLeft--;
-        if (walker.GraceTicksLeft > 0)
-            walker.GraceTicksLeft--;
+        TickDown(walker);
 
         if (walker.Mood == WalkerMood.Falling)
         {
@@ -204,9 +287,20 @@ public sealed class GameSimulation
         if (walker.Mood is WalkerMood.Finished or WalkerMood.Eliminated)
             return;
 
+        if (walker.Dashing)
+        {
+            var step = GameConstants.DashDistance / GameConstants.DashTicks;
+            walker.X = ClampRope(walker.X + step);
+            walker.DashTicksLeft--;
+            walker.Mood = WalkerMood.Running;
+            return;
+        }
+
+        var speed = CurrentSpeed(walker);
+
         if (walker.Mood == WalkerMood.Jumping)
         {
-            walker.X = ClampRope(walker.X + walker.PendingMove * GameConstants.WalkSpeed * GameConstants.TickDuration);
+            walker.X = ClampRope(walker.X + walker.PendingMove * speed * GameConstants.TickDuration);
             walker.JumpTicksLeft--;
             if (walker.JumpTicksLeft <= 0)
             {
@@ -218,8 +312,91 @@ public sealed class GameSimulation
 
         if (walker.PendingMove != 0)
         {
-            walker.X = ClampRope(walker.X + walker.PendingMove * GameConstants.WalkSpeed * GameConstants.TickDuration);
+            walker.X = ClampRope(walker.X + walker.PendingMove * speed * GameConstants.TickDuration);
             walker.Mood = WalkerMood.Running;
+        }
+    }
+
+    private static void TickDown(Walker walker)
+    {
+        if (walker.ShieldTicksLeft > 0)
+            walker.ShieldTicksLeft--;
+        if (walker.ShieldCooldownLeft > 0)
+            walker.ShieldCooldownLeft--;
+        if (walker.GraceTicksLeft > 0)
+            walker.GraceTicksLeft--;
+        if (walker.DashCooldownLeft > 0)
+            walker.DashCooldownLeft--;
+        if (walker.EncoreTicksLeft > 0)
+            walker.EncoreTicksLeft--;
+        if (walker.HasteTicksLeft > 0)
+            walker.HasteTicksLeft--;
+        if (walker.StaggerTicksLeft > 0)
+            walker.StaggerTicksLeft--;
+        if (walker.BumpImmunityTicksLeft > 0)
+            walker.BumpImmunityTicksLeft--;
+        if (walker.HitFlashTicksLeft > 0)
+            walker.HitFlashTicksLeft--;
+    }
+
+    private float CurrentSpeed(Walker walker)
+    {
+        var speed = GameConstants.WalkSpeed;
+        if (walker.HasteTicksLeft > 0)
+            speed *= GameConstants.HasteSpeed;
+        if (walker.EncoreTicksLeft > 0)
+            speed *= GameConstants.EncoreSpeed;
+        if (OnFray(walker))
+            speed *= GameConstants.FraySpeed;
+        if (walker.StaggerTicksLeft > 0)
+            speed *= 0.35f;
+        return speed;
+    }
+
+    private void ApplyGusts()
+    {
+        foreach (var gust in _gusts)
+        {
+            foreach (var walker in Walkers)
+            {
+                if (walker.IsSafe || walker.Dashing)
+                    continue;
+                if (!OccupiesLane(walker, gust.Lane))
+                    continue;
+                walker.X = ClampRope(walker.X - GameConstants.GustPushSpeed * GameConstants.TickDuration);
+            }
+        }
+    }
+
+    private void ResolveBumps()
+    {
+        for (var i = 0; i < Walkers.Count; i++)
+        {
+            var a = Walkers[i];
+            if (!a.IsGrounded || a.Dashing)
+                continue;
+            for (var j = i + 1; j < Walkers.Count; j++)
+            {
+                var b = Walkers[j];
+                if (!b.IsGrounded || b.Dashing)
+                    continue;
+                if (a.Lane != b.Lane)
+                    continue;
+                if (Math.Abs(a.X - b.X) > GameConstants.BumpRadius)
+                    continue;
+                if (a.BumpImmunityTicksLeft > 0 || b.BumpImmunityTicksLeft > 0)
+                    continue;
+
+                var rear = a.X <= b.X ? a : b;
+                var front = rear == a ? b : a;
+                rear.X = ClampRope(rear.X - GameConstants.BumpPush);
+                front.X = ClampRope(front.X + GameConstants.BumpPush);
+                if (!rear.ShieldActive)
+                    rear.StaggerTicksLeft = GameConstants.StaggerTicks;
+                a.BumpImmunityTicksLeft = GameConstants.BumpImmunityTicks;
+                b.BumpImmunityTicksLeft = GameConstants.BumpImmunityTicks;
+                _events.Add(new SimEvent(SimEventKind.Bump, rear.Index, rear.Lane, rear.X, Tick));
+            }
         }
     }
 
@@ -231,6 +408,10 @@ public sealed class GameSimulation
             if (cue.Lane < 0 || cue.Lane >= GameConstants.LaneCount)
                 continue;
             _telegraphs.Add(new Telegraph { Lane = cue.Lane, TicksLeft = GameConstants.TelegraphTicks });
+            var launcher = _launchers[cue.Lane];
+            launcher.State = LauncherState.Winding;
+            launcher.TicksLeft = GameConstants.TelegraphTicks;
+            launcher.WindTicks = GameConstants.TelegraphTicks;
             _events.Add(new SimEvent(SimEventKind.Telegraph, -1, cue.Lane, 1f, Tick));
         }
 
@@ -238,11 +419,28 @@ public sealed class GameSimulation
         {
             var tell = _telegraphs[i];
             tell.TicksLeft--;
+            var launcher = _launchers[tell.Lane];
+            if (launcher.State == LauncherState.Winding)
+                launcher.TicksLeft = Math.Max(0, tell.TicksLeft);
             if (tell.TicksLeft > 0)
                 continue;
             _daggers.Add(new Dagger { Lane = tell.Lane, X = 1.04f });
+            launcher.State = LauncherState.Firing;
+            launcher.TicksLeft = GameConstants.LauncherFireTicks;
             _events.Add(new SimEvent(SimEventKind.Launch, -1, tell.Lane, 1.04f, Tick));
             _telegraphs.RemoveAt(i);
+        }
+
+        foreach (var launcher in _launchers)
+        {
+            if (launcher.State != LauncherState.Firing)
+                continue;
+            launcher.TicksLeft--;
+            if (launcher.TicksLeft <= 0)
+            {
+                launcher.State = LauncherState.Idle;
+                launcher.TicksLeft = 0;
+            }
         }
 
         while (_coinCursor < _schedule.Coins.Count && _schedule.Coins[_coinCursor].SpawnTick <= Tick)
@@ -251,6 +449,38 @@ public sealed class GameSimulation
             if (cue.Lane < 0 || cue.Lane >= GameConstants.LaneCount)
                 continue;
             _coins.Add(new Coin { Lane = cue.Lane, X = cue.X, Speed = cue.Speed });
+        }
+
+        while (_pendulumCursor < _schedule.Pendulums.Count && _schedule.Pendulums[_pendulumCursor].TelegraphTick <= Tick)
+        {
+            var cue = _schedule.Pendulums[_pendulumCursor++];
+            if (cue.Lane < 0 || cue.Lane >= GameConstants.LaneCount)
+                continue;
+            _pendulums.Add(new Pendulum
+            {
+                Lane = cue.Lane,
+                X = Math.Clamp(cue.X, 0.05f, 0.95f),
+                TelegraphTicksLeft = GameConstants.PendulumTelegraphTicks,
+                StrikeTicksLeft = GameConstants.PendulumStrikeTicks
+            });
+            _events.Add(new SimEvent(SimEventKind.Pendulum, -1, cue.Lane, cue.X, Tick));
+        }
+
+        while (_gustCursor < _schedule.Gusts.Count && _schedule.Gusts[_gustCursor].StartTick <= Tick)
+        {
+            var cue = _schedule.Gusts[_gustCursor++];
+            if (cue.Lane < 0 || cue.Lane >= GameConstants.LaneCount)
+                continue;
+            _gusts.Add(new Gust { Lane = cue.Lane, TicksLeft = GameConstants.GustTicks });
+            _events.Add(new SimEvent(SimEventKind.Gust, -1, cue.Lane, 0.5f, Tick));
+        }
+
+        while (_runeCursor < _schedule.Runes.Count && _schedule.Runes[_runeCursor].SpawnTick <= Tick)
+        {
+            var cue = _schedule.Runes[_runeCursor++];
+            if (cue.Lane < 0 || cue.Lane >= GameConstants.LaneCount)
+                continue;
+            _runes.Add(new Rune { Lane = cue.Lane, X = cue.X, Kind = cue.Kind });
         }
     }
 
@@ -269,23 +499,67 @@ public sealed class GameSimulation
             if (_coins[i].X < -0.05f)
                 _coins.RemoveAt(i);
         }
+
+        for (var i = _pendulums.Count - 1; i >= 0; i--)
+        {
+            var pendulum = _pendulums[i];
+            if (pendulum.TelegraphTicksLeft > 0)
+                pendulum.TelegraphTicksLeft--;
+            else if (pendulum.StrikeTicksLeft > 0)
+                pendulum.StrikeTicksLeft--;
+            if (pendulum.TelegraphTicksLeft <= 0 && pendulum.StrikeTicksLeft <= 0)
+                _pendulums.RemoveAt(i);
+        }
+
+        for (var i = _gusts.Count - 1; i >= 0; i--)
+        {
+            _gusts[i].TicksLeft--;
+            if (_gusts[i].TicksLeft <= 0)
+                _gusts.RemoveAt(i);
+        }
     }
 
     private void ResolveHits()
     {
         foreach (var walker in Walkers)
         {
-            if (walker.IsSafe || walker.ShieldActive || walker.GraceTicksLeft > 0)
+            if (walker.IsSafe || walker.GraceTicksLeft > 0 || walker.Dashing)
                 continue;
 
-            foreach (var dagger in _daggers)
+            for (var i = _daggers.Count - 1; i >= 0; i--)
             {
+                var dagger = _daggers[i];
                 if (!OccupiesLane(walker, dagger.Lane))
                     continue;
                 if (Math.Abs(dagger.X - walker.X) > GameConstants.WalkerHalfWidth + GameConstants.DaggerHalfWidth)
                     continue;
+                if (walker.ShieldActive)
+                {
+                    _daggers.RemoveAt(i);
+                    _events.Add(new SimEvent(SimEventKind.Deflect, walker.Index, walker.Lane, walker.X, Tick));
+                    continue;
+                }
                 Hit(walker);
                 break;
+            }
+        }
+    }
+
+    private void ResolvePendulumHits()
+    {
+        foreach (var pendulum in _pendulums)
+        {
+            if (!pendulum.Striking)
+                continue;
+            foreach (var walker in Walkers)
+            {
+                if (walker.IsSafe || walker.Protected)
+                    continue;
+                if (!OccupiesLane(walker, pendulum.Lane))
+                    continue;
+                if (Math.Abs(pendulum.X - walker.X) > GameConstants.WalkerHalfWidth + GameConstants.PendulumHalfWidth)
+                    continue;
+                Hit(walker);
             }
         }
     }
@@ -304,7 +578,9 @@ public sealed class GameSimulation
         walker.FallTicksLeft = GameConstants.FallTicks;
         walker.JumpTicksLeft = 0;
         walker.ShieldTicksLeft = 0;
+        walker.DashTicksLeft = 0;
         walker.PendingMove = 0;
+        walker.HitFlashTicksLeft = 12;
         Emit(SimEventKind.Hit, walker);
     }
 
@@ -328,6 +604,29 @@ public sealed class GameSimulation
         }
     }
 
+    private void ResolveRunes()
+    {
+        foreach (var walker in Walkers)
+        {
+            if (walker.IsSafe)
+                continue;
+            for (var i = _runes.Count - 1; i >= 0; i--)
+            {
+                var rune = _runes[i];
+                if (!OccupiesLane(walker, rune.Lane))
+                    continue;
+                if (Math.Abs(rune.X - walker.X) > GameConstants.WalkerHalfWidth + GameConstants.RuneRadius)
+                    continue;
+                if (rune.Kind == RuneKind.Haste)
+                    walker.HasteTicksLeft = GameConstants.HasteTicks;
+                else
+                    walker.ShieldTicksLeft = Math.Max(walker.ShieldTicksLeft, GameConstants.WardShieldTicks);
+                _events.Add(new SimEvent(SimEventKind.Rune, walker.Index, rune.Lane, rune.X, Tick));
+                _runes.RemoveAt(i);
+            }
+        }
+    }
+
     private void ResolveFinishes()
     {
         foreach (var walker in Walkers)
@@ -340,6 +639,7 @@ public sealed class GameSimulation
             walker.Mood = WalkerMood.Finished;
             walker.FinishTick = Tick;
             walker.PendingMove = 0;
+            walker.DashTicksLeft = 0;
             Emit(SimEventKind.Finish, walker);
         }
     }

@@ -1,8 +1,8 @@
 namespace HighWire.Core;
 
 /// <summary>
-/// Reads telegraphs and incoming daggers, then chooses move, jump, or shield.
-/// Skill changes reaction delay and how often the choice is wrong.
+/// Reads telegraphs, blades, pendulums, gusts, and nearby pickups, then chooses
+/// a move, hop, shield, dash, or encore. Skill changes reaction delay and mistakes.
 /// </summary>
 public sealed class RivalBrain
 {
@@ -26,7 +26,7 @@ public sealed class RivalBrain
 
     public PlayerCommand Decide(Walker self, GameSimulation sim)
     {
-        if (self.IsSafe || self.Mood == WalkerMood.Jumping)
+        if (self.IsSafe || self.Mood == WalkerMood.Jumping || self.Dashing)
             return PlayerCommand.None;
 
         var threat = FindThreat(self, sim);
@@ -35,7 +35,14 @@ public sealed class RivalBrain
             _seenThreatTick = -1;
             _threatLane = -1;
             _committed = false;
-            var hunt = CoinPull(self, sim);
+            if (GustOnLane(self, sim) && self.StaggerTicksLeft == 0)
+            {
+                if (LaneSafe(self.Lane - 1, self, sim) && self.Lane > 0)
+                    return new PlayerCommand(1, true, false, false);
+                if (LaneSafe(self.Lane + 1, self, sim) && self.Lane < GameConstants.LaneCount - 1)
+                    return new PlayerCommand(1, false, true, false);
+            }
+            var hunt = PickupPull(self, sim);
             return new PlayerCommand(hunt, false, false, false);
         }
 
@@ -60,17 +67,19 @@ public sealed class RivalBrain
 
         if (!mistake)
         {
-            if (upSafe && self.Lane > 0)
+            if (threat.Value.TimeToHit < 0.32f && self.DashCooldownLeft == 0 && self.StaggerTicksLeft == 0)
+                return new PlayerCommand(move, false, false, false, true);
+            if (upSafe && self.Lane > 0 && self.StaggerTicksLeft == 0)
                 return new PlayerCommand(move, true, false, false);
-            if (downSafe && self.Lane < GameConstants.LaneCount - 1)
+            if (downSafe && self.Lane < GameConstants.LaneCount - 1 && self.StaggerTicksLeft == 0)
                 return new PlayerCommand(move, false, true, false);
             if (self.ShieldCooldownLeft == 0 && !self.ShieldActive)
                 return new PlayerCommand(move, false, false, true);
+            if (!self.EncoreUsed && self.Tries <= 1 && self.StaggerTicksLeft == 0)
+                return new PlayerCommand(move, false, false, false, false, true);
             return new PlayerCommand(-1, false, false, false);
         }
 
-        // Reckless and unlucky rivals sometimes jump into the neighbouring rope
-        // even when it is also threatened, or shield a beat late.
         if (self.Lane > 0 && _rng.Next(2) == 0)
             return new PlayerCommand(move, true, false, false);
         if (self.Lane < GameConstants.LaneCount - 1)
@@ -80,10 +89,10 @@ public sealed class RivalBrain
         return new PlayerCommand(-1, false, false, false);
     }
 
-    private static int CoinPull(Walker self, GameSimulation sim)
+    private static int PickupPull(Walker self, GameSimulation sim)
     {
-        Coin? best = null;
         var bestDist = 0.18f;
+        var found = false;
         foreach (var coin in sim.Coins)
         {
             if (coin.Lane != self.Lane)
@@ -91,12 +100,26 @@ public sealed class RivalBrain
             var dist = coin.X - self.X;
             if (dist > 0f && dist < bestDist)
             {
-                best = coin;
+                found = true;
                 bestDist = dist;
             }
         }
 
-        if (best is not null)
+        foreach (var rune in sim.Runes)
+        {
+            if (rune.Lane != self.Lane)
+                continue;
+            var dist = rune.X - self.X;
+            if (dist > 0f && dist < bestDist)
+            {
+                found = true;
+                bestDist = dist;
+            }
+        }
+
+        if (found)
+            return 1;
+        if (sim.OnFray(self) && self.X < 0.98f)
             return 1;
         return self.X < 0.98f ? 1 : 0;
     }
@@ -123,7 +146,28 @@ public sealed class RivalBrain
                 best = (dagger.Lane, time);
         }
 
+        foreach (var pendulum in sim.Pendulums)
+        {
+            if (pendulum.Lane != self.Lane)
+                continue;
+            if (Math.Abs(pendulum.X - self.X) > 0.16f)
+                continue;
+            var time = pendulum.TelegraphTicksLeft / (float)GameConstants.TickRate;
+            if (best is null || time < best.Value.TimeToHit)
+                best = (pendulum.Lane, time);
+        }
+
         return best;
+    }
+
+    private static bool GustOnLane(Walker self, GameSimulation sim)
+    {
+        foreach (var gust in sim.Gusts)
+        {
+            if (gust.Lane == self.Lane)
+                return true;
+        }
+        return false;
     }
 
     private static bool LaneSafe(int lane, Walker self, GameSimulation sim)
@@ -142,6 +186,18 @@ public sealed class RivalBrain
             if (dagger.Lane != lane)
                 continue;
             if (Math.Abs(dagger.X - self.X) < 0.28f)
+                return false;
+        }
+
+        foreach (var pendulum in sim.Pendulums)
+        {
+            if (pendulum.Lane == lane && Math.Abs(pendulum.X - self.X) < 0.2f)
+                return false;
+        }
+
+        foreach (var gust in sim.Gusts)
+        {
+            if (gust.Lane == lane)
                 return false;
         }
 

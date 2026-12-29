@@ -10,7 +10,15 @@ public enum SimEventKind
     Respawn,
     Eliminate,
     Telegraph,
-    Launch
+    Launch,
+    Dash,
+    Deflect,
+    Encore,
+    Bump,
+    Pendulum,
+    Gust,
+    Rune,
+    Fray
 }
 
 public readonly record struct SimEvent(

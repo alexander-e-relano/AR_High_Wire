@@ -96,6 +96,13 @@ export function createAudio() {
         fall() { ensure(); noise(0.4, 0.1, 280); tone(140, 0.35, "sawtooth", 0.04, 50); },
         cheer() { ensure(); noise(0.55, 0.07, 900); tone(520, 0.3, "triangle", 0.03, 740); },
         gasp() { ensure(); noise(0.28, 0.06, 600); },
+        dash() { ensure(); noise(0.16, 0.07, 1800); tone(320, 0.12, "triangle", 0.04, 640); },
+        deflect() { ensure(); tone(740, 0.14, "square", 0.04, 1180); noise(0.12, 0.05, 2200); },
+        encore() { ensure(); tone(392, 0.22, "triangle", 0.05, 784); tone(523, 0.28, "sine", 0.03); },
+        bump() { ensure(); noise(0.12, 0.06, 400); tone(160, 0.1, "square", 0.03); },
+        rune() { ensure(); tone(660, 0.16, "sine", 0.05, 990); },
+        gust() { ensure(); noise(0.4, 0.05, 700); },
+        wind() { ensure(); tone(180, 0.2, "sawtooth", 0.02, 140); },
         setMuted(value) { muted = !!value; apply(); },
         setVolume(value) { volume = Math.max(0, Math.min(1, value)); apply(); },
         state() { return { muted, volume }; }

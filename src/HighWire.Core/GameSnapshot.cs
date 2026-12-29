@@ -13,6 +13,11 @@ public sealed class GameSnapshot
     public HazardSnap[] Daggers { get; set; } = [];
     public TellSnap[] Telegraphs { get; set; } = [];
     public HazardSnap[] Coins { get; set; } = [];
+    public LauncherSnap[] Launchers { get; set; } = [];
+    public PendulumSnap[] Pendulums { get; set; } = [];
+    public GustSnap[] Gusts { get; set; } = [];
+    public FraySnap[] Frays { get; set; } = [];
+    public RuneSnap[] Runes { get; set; } = [];
     public HudSnap Hud { get; set; } = new();
     public EventSnap[] Events { get; set; } = [];
 
@@ -44,7 +49,19 @@ public sealed class GameSnapshot
                     : 0f,
                 Fall = w.Mood == WalkerMood.Falling
                     ? 1f - w.FallTicksLeft / (float)GameConstants.FallTicks
-                    : 0f
+                    : 0f,
+                Dash = w.DashTicksLeft / (float)Math.Max(1, GameConstants.DashTicks),
+                Dashing = w.Dashing,
+                DashCooldown = w.DashCooldownLeft / (float)GameConstants.TickRate,
+                DashTarget = w.IsGrounded && !w.Dashing && w.DashCooldownLeft == 0 && w.StaggerTicksLeft == 0
+                    ? w.DashTargetX
+                    : -1f,
+                Encore = w.EncoreTicksLeft / (float)GameConstants.TickRate,
+                EncoreReady = !w.EncoreUsed,
+                Haste = w.HasteTicksLeft / (float)GameConstants.TickRate,
+                Stagger = w.StaggerTicksLeft / (float)GameConstants.TickRate,
+                Flash = w.HitFlashTicksLeft > 0,
+                Frayed = sim.OnFray(w)
             }).ToArray(),
             Daggers = sim.Daggers.Select(d => new HazardSnap { Lane = d.Lane, X = d.X }).ToArray(),
             Telegraphs = sim.Telegraphs.Select(t => new TellSnap
@@ -53,6 +70,35 @@ public sealed class GameSnapshot
                 Progress = 1f - t.TicksLeft / (float)GameConstants.TelegraphTicks
             }).ToArray(),
             Coins = sim.Coins.Select(c => new HazardSnap { Lane = c.Lane, X = c.X }).ToArray(),
+            Launchers = sim.Launchers.Select(l => new LauncherSnap
+            {
+                Lane = l.Lane,
+                State = l.State.ToString().ToLowerInvariant(),
+                Progress = l.State == LauncherState.Winding && l.WindTicks > 0
+                    ? 1f - l.TicksLeft / (float)l.WindTicks
+                    : l.State == LauncherState.Firing ? 1f : 0f
+            }).ToArray(),
+            Pendulums = sim.Pendulums.Select(p => new PendulumSnap
+            {
+                Lane = p.Lane,
+                X = p.X,
+                Striking = p.Striking,
+                Progress = p.TelegraphTicksLeft > 0
+                    ? 1f - p.TelegraphTicksLeft / (float)GameConstants.PendulumTelegraphTicks
+                    : 1f
+            }).ToArray(),
+            Gusts = sim.Gusts.Select(g => new GustSnap
+            {
+                Lane = g.Lane,
+                Left = g.TicksLeft / (float)GameConstants.TickRate
+            }).ToArray(),
+            Frays = sim.Frays.Select(f => new FraySnap { Lane = f.Lane, X0 = f.X0, X1 = f.X1 }).ToArray(),
+            Runes = sim.Runes.Select(r => new RuneSnap
+            {
+                Lane = r.Lane,
+                X = r.X,
+                Kind = r.Kind.ToString().ToLowerInvariant()
+            }).ToArray(),
             Hud = new HudSnap
             {
                 Tries = player.Tries,
@@ -60,6 +106,12 @@ public sealed class GameSnapshot
                 Shield = player.ShieldTicksLeft / (float)GameConstants.TickRate,
                 Cooldown = player.ShieldCooldownLeft / (float)GameConstants.TickRate,
                 CooldownMax = GameConstants.ShieldCooldown,
+                DashCooldown = player.DashCooldownLeft / (float)GameConstants.TickRate,
+                DashCooldownMax = GameConstants.DashCooldown,
+                EncoreReady = !player.EncoreUsed,
+                Encore = player.EncoreTicksLeft / (float)GameConstants.TickRate,
+                Haste = player.HasteTicksLeft / (float)GameConstants.TickRate,
+                DashTarget = player.DashTargetX,
                 LiveScore = Scoring.LiveScore(player.Tries, player.Coins),
                 Board = sim.Walkers.Select(w => new BoardSnap
                 {
@@ -101,6 +153,16 @@ public sealed class WalkerSnap
     public bool Player { get; set; }
     public float Air { get; set; }
     public float Fall { get; set; }
+    public float Dash { get; set; }
+    public bool Dashing { get; set; }
+    public float DashCooldown { get; set; }
+    public float DashTarget { get; set; }
+    public float Encore { get; set; }
+    public bool EncoreReady { get; set; }
+    public float Haste { get; set; }
+    public float Stagger { get; set; }
+    public bool Flash { get; set; }
+    public bool Frayed { get; set; }
 }
 
 public sealed class EventSnap
@@ -123,6 +185,41 @@ public sealed class TellSnap
     public float Progress { get; set; }
 }
 
+public sealed class LauncherSnap
+{
+    public int Lane { get; set; }
+    public string State { get; set; } = "idle";
+    public float Progress { get; set; }
+}
+
+public sealed class PendulumSnap
+{
+    public int Lane { get; set; }
+    public float X { get; set; }
+    public bool Striking { get; set; }
+    public float Progress { get; set; }
+}
+
+public sealed class GustSnap
+{
+    public int Lane { get; set; }
+    public float Left { get; set; }
+}
+
+public sealed class FraySnap
+{
+    public int Lane { get; set; }
+    public float X0 { get; set; }
+    public float X1 { get; set; }
+}
+
+public sealed class RuneSnap
+{
+    public int Lane { get; set; }
+    public float X { get; set; }
+    public string Kind { get; set; } = "";
+}
+
 public sealed class HudSnap
 {
     public int Tries { get; set; }
@@ -130,6 +227,12 @@ public sealed class HudSnap
     public float Shield { get; set; }
     public float Cooldown { get; set; }
     public float CooldownMax { get; set; }
+    public float DashCooldown { get; set; }
+    public float DashCooldownMax { get; set; }
+    public bool EncoreReady { get; set; }
+    public float Encore { get; set; }
+    public float Haste { get; set; }
+    public float DashTarget { get; set; }
     public int LiveScore { get; set; }
     public BoardSnap[] Board { get; set; } = [];
 }
