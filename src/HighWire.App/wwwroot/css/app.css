@@ -549,6 +549,20 @@ footer {
     .title-panel .note { display: none; }
 }
 
+body.touch-on .ability-bar,
+body.touch-on .hint { display: none; }
+body.touch-on .balance {
+    bottom: 150px;
+    left: 10px;
+    width: 124px;
+    height: 78px;
+    padding: 4px 6px 2px;
+    grid-template-rows: 1fr 14px;
+}
+body.touch-on .balance .dial { width: 44px; height: 44px; }
+body.touch-on .balance i { height: 20px; }
+body.touch-on .balance em { font-size: 11px; line-height: 14px; }
+
 @media (max-height: 520px), (pointer: coarse) {
     .ability-bar, .hint { display: none; }
     .touch {

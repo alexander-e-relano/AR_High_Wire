@@ -27,6 +27,7 @@
     let preview = false;
     let loopId = 0;
     let coachStep = 0;
+    let forceTouchOn = false;
     let lastFoot = 0;
 
     const STEP = 1000 / 60;
@@ -513,6 +514,11 @@
         const portrait = window.innerHeight > window.innerWidth && window.innerWidth < 900;
         rotate.hidden = !portrait;
         if (portrait && running && !paused) setPaused(true);
+        const touch = document.getElementById("touch");
+        if (touch && running) {
+            touch.hidden = !(forceTouchOn || matchMedia("(pointer: coarse)").matches || window.innerWidth < 960);
+        }
+        document.body.classList.toggle("touch-on", !!(touch && !touch.hidden));
         stage?.resize();
     }
 
@@ -600,10 +606,12 @@
         async start(forceTouch, fpsOn) {
             stop();
             await ensureStage();
+            forceTouchOn = !!forceTouch;
             showFps = !!fpsOn;
             audio.unlock();
             const touch = document.getElementById("touch");
-            if (touch) touch.hidden = !(forceTouch || matchMedia("(pointer: coarse)").matches || window.innerWidth < 960);
+            if (touch) touch.hidden = !(forceTouchOn || matchMedia("(pointer: coarse)").matches || window.innerWidth < 960);
+            document.body.classList.toggle("touch-on", !!(touch && !touch.hidden));
             bindTouch();
             layoutGuard();
             const params = new URLSearchParams(location.search);
