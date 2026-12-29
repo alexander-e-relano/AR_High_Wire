@@ -22,6 +22,7 @@
     let audio = null;
     let quality = "high";
     let countdown = 0;
+    let hintTimer = 0;
     let preview = false;
     let loopId = 0;
 
@@ -452,6 +453,12 @@
             const seed = daily ? dailySeed() : params.has("seed") ? Number(params.get("seed")) || 1 : (Date.now() % 100000) + 1;
             daily = false;
             showStageIntro();
+            const hint = document.getElementById("hint");
+            if (hint) {
+                hint.classList.remove("fade");
+                clearTimeout(hintTimer);
+                hintTimer = setTimeout(() => hint.classList.add("fade"), 4500);
+            }
             window.highWireSeed = seed;
             window.highWireCount = "";
             running = true;

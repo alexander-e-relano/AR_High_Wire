@@ -312,9 +312,9 @@ export function createStage(canvas, quality) {
         const px = player ? worldX(player.x) : 0;
         const pz = player ? laneZ(player.lane) : 0;
         const threat = (snap?.telegraphs?.length || 0) + (snap?.daggers?.length || 0);
-        const ahead = 3.2 + Math.min(2.4, threat * 0.35);
-        cam.lookX += ((px * 0.42 + ahead) - cam.lookX) * Math.min(1, dt * 2.4);
-        cam.lookZ += (pz * 0.12 - cam.lookZ) * Math.min(1, dt * 2.2);
+        const ahead = 1.4 + Math.min(1.2, threat * 0.2);
+        cam.lookX += ((px * 0.18 + ahead) - cam.lookX) * Math.min(1, dt * 2.2);
+        cam.lookZ += (pz * 0.06 - cam.lookZ) * Math.min(1, dt * 2.2);
         if (cam.intro > 0) cam.intro = Math.max(0, cam.intro - dt / 2.6);
         if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - dt * 2.6);
         if (cam.zoom > 0) cam.zoom = Math.max(0, cam.zoom - dt * 1.4);
@@ -328,11 +328,11 @@ export function createStage(canvas, quality) {
             camera.lookAt(0, 6.4, -1);
         } else {
             camera.position.set(
-                cam.lookX * 0.35 + Math.sin(time * 0.12) * 0.25 + (Math.random() - 0.5) * shake + fly * 10,
-                14.6 + fly * 5 - cam.zoom * 1.4,
-                21.4 + fly * 7 - cam.zoom * 2
+                cam.lookX * 0.16 + Math.sin(time * 0.12) * 0.18 + (Math.random() - 0.5) * shake + fly * 8,
+                17.4 + fly * 6 - cam.zoom * 1.1,
+                30.5 + fly * 8 - cam.zoom * 1.6
             );
-            camera.lookAt(cam.lookX * 0.45, 5.6 - fly * 0.6, cam.lookZ);
+            camera.lookAt(cam.lookX * 0.2, 5.5 - fly * 0.4, cam.lookZ);
         }
 
         follow.position.set(px, 15.5, pz + 7);
@@ -933,21 +933,23 @@ function addRing(scene, tex, low) {
 
 function addBleachers(scene, low) {
     const parts = [];
-    const paints = [0xff3b6b, 0x3ec6ff, 0xffe27a, 0xc084fc];
+    const paints = [0x6a3a58, 0x3a4a68, 0x6a5a38, 0x4a3a62];
     for (const side of [-1, 1]) {
         for (let tier = 0; tier < 4; tier++) {
             const seat = new THREE.Mesh(
-                new THREE.BoxGeometry(34, 0.38, 1.35),
+                new THREE.BoxGeometry(34, 0.32, 1.2),
                 toon(paints[tier])
             );
-            seat.position.set(0, 2.4 + tier * 0.95, side * (8.6 + tier * 1.15));
+            const z = side < 0 ? -11.4 - tier * 1.05 : 12.6 + tier * 0.9;
+            const y = side < 0 ? 1.15 + tier * 0.62 : 0.35 + tier * 0.45;
+            seat.position.set(0, y, z);
             parts.push({ mesh: seat, color: paints[tier] });
             const riser = new THREE.Mesh(
-                new THREE.BoxGeometry(34, 0.85, 0.22),
-                toon(0x2a1050)
+                new THREE.BoxGeometry(34, 0.62, 0.18),
+                toon(0x241038)
             );
-            riser.position.set(0, 1.95 + tier * 0.95, side * (8.05 + tier * 1.15));
-            parts.push({ mesh: riser, color: 0x2a1050 });
+            riser.position.set(0, y - 0.38, z + (side < 0 ? 0.55 : -0.5));
+            parts.push({ mesh: riser, color: 0x241038 });
         }
     }
     const geos = [];
@@ -969,6 +971,13 @@ function addBleachers(scene, low) {
     const bleachers = new THREE.Mesh(merged, toon(0xffffff, { vertexColors: true }));
     bleachers.receiveShadow = !low;
     scene.add(bleachers);
+
+    const band = new THREE.Mesh(
+        new THREE.PlaneGeometry(40, 4.2),
+        new THREE.MeshBasicMaterial({ color: 0x1a0c32, transparent: true, opacity: 0.72, depthWrite: false })
+    );
+    band.position.set(0, 5.5, -8.6);
+    scene.add(band);
 }
 
 function addMidway(scene, tex, low) {
@@ -1233,7 +1242,7 @@ function makePennants(low) {
 }
 
 function makeCrowd(low) {
-    const count = low ? 36 : 80;
+    const count = low ? 24 : 48;
     const torsos = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.28, 0.58, 3, 6), toon(0xffffff), count);
     const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.24, 8, 6), toon(0xffffff), count);
     const hair = new THREE.InstancedMesh(new THREE.SphereGeometry(0.25, 7, 5), toon(0xffffff), count);
@@ -1244,19 +1253,16 @@ function makeCrowd(low) {
     arms.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
     const dummy = new THREE.Object3D();
     const seats = [];
-    const shirts = [0xff3b6b, 0x3ec6ff, 0xffe27a, 0xc084fc, 0x7dffb3, 0xff8a3a, 0xfff1d0];
-    const skins = [0xffd7b0, 0xe0b080, 0xc48a62, 0x8d5a3c, 0xf0c8a0];
-    const hairs = [0x2a1830, 0x6a3020, 0xf0d080, 0x1a1020, 0xc45a38, 0x3a2418];
+    const shirts = [0x8a4a62, 0x4a6a82, 0x8a7a52, 0x6a5478, 0x4a6a5c, 0x8a6248];
+    const skins = [0xc4a088, 0xa88870, 0x8a6848, 0xb89878];
+    const hairs = [0x2a1830, 0x3a2418, 0x4a4030, 0x1a1020];
     for (let i = 0; i < count; i++) {
-        const side = i % 2 === 0 ? -1 : 1;
-        const tier = Math.floor((i / 2) / 10) % 4;
-        const col = Math.floor(i / 2) % 10;
+        const tier = Math.floor(i / 12) % 4;
+        const col = i % 12;
         seats.push({
-            x: -15 + col * 3.2 + (tier % 2) * 0.4,
-            y: 3.35 + tier * 0.95,
-            z: side * (8.7 + tier * 1.15),
-            shirt: shirts[i % shirts.length],
-            skin: skins[i % skins.length]
+            x: -16 + col * 2.9 + (tier % 2) * 0.35,
+            y: 1.55 + tier * 0.62,
+            z: -11.5 - tier * 1.05
         });
         torsos.setColorAt(i, new THREE.Color(shirts[i % shirts.length]));
         heads.setColorAt(i, new THREE.Color(skins[i % skins.length]));
@@ -1271,21 +1277,21 @@ function makeCrowd(low) {
                 const cheer = mood > 0.2 || Math.sin(time * 1.7 + i) > 0.82;
                 const bounce = Math.sin(time * 3 + i) * (0.03 + mood * 0.12);
                 dummy.position.set(seat.x, seat.y + bounce, seat.z);
-                dummy.rotation.set(0, seat.z > 0 ? Math.PI : 0, 0);
-                dummy.scale.setScalar(2.35);
+                dummy.rotation.set(0, 0, 0);
+                dummy.scale.setScalar(1.35);
                 dummy.updateMatrix();
                 torsos.setMatrixAt(i, dummy.matrix);
-                dummy.position.y += 0.78;
+                dummy.position.y += 0.48;
                 dummy.updateMatrix();
                 heads.setMatrixAt(i, dummy.matrix);
                 dummy.position.y += 0.1;
-                dummy.scale.set(2.4, 1.5, 2.4);
+                dummy.scale.set(1.4, 0.9, 1.4);
                 dummy.updateMatrix();
                 hair.setMatrixAt(i, dummy.matrix);
                 for (const side of [-1, 1]) {
-                    dummy.position.set(seat.x + side * 0.62, seat.y + 0.55 + (cheer ? 0.7 : 0.18) + bounce, seat.z);
-                    dummy.rotation.set(cheer ? -2.5 : -1.05, 0, side * 0.85);
-                    dummy.scale.setScalar(2.15);
+                    dummy.position.set(seat.x + side * 0.38, seat.y + 0.32 + (cheer ? 0.42 : 0.1) + bounce, seat.z);
+                    dummy.rotation.set(cheer ? -2.4 : -0.9, 0, side * 0.7);
+                    dummy.scale.setScalar(1.25);
                     dummy.updateMatrix();
                     arms.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), dummy.matrix);
                 }
