@@ -402,7 +402,7 @@ export function createStage(canvas, quality) {
             let y = sag(Math.max(0, Math.min(1, walker.x))) + 0.02;
             if (walker.air > 0) y += Math.sin(walker.air * Math.PI) * 1.45;
             if (walker.dashing) y += 0.18;
-            if (falling) y -= walker.fall * 7.2;
+            if (falling) y -= walker.fall * 4.1;
             if (walker.mood !== "falling" && walker.mood !== "jumping") {
                 y -= 0.22 + Math.abs(walker.lean || 0) * 0.05;
             }
@@ -718,7 +718,7 @@ export function createStage(canvas, quality) {
         const canvas = renderer.domElement;
         const height = canvas.clientHeight || 720;
         let best = null;
-        let bestDist = 56;
+        let bestDist = 92;
         for (let lane = 0; lane < 4; lane++) {
             const v = new THREE.Vector3(0, sag(0.5), LANE_Z[lane]).project(camera);
             const sy = (-v.y * 0.5 + 0.5) * height;

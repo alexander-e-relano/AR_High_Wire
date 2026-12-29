@@ -103,6 +103,19 @@
         return (matchMedia("(pointer: coarse)").matches || window.innerWidth < 820) ? "low" : "high";
     }
 
+    function resetHud() {
+        const timer = document.getElementById("timer");
+        if (timer) timer.textContent = "1:00";
+        const tries = document.getElementById("tries");
+        const gold = document.getElementById("gold");
+        const combo = document.getElementById("combo");
+        if (tries) tries.textContent = "3";
+        if (gold) gold.textContent = "0";
+        if (combo) combo.textContent = "0";
+        const leanRead = document.getElementById("lean-read");
+        if (leanRead) leanRead.textContent = "Steady";
+    }
+
     function updateHud(snap) {
         const timer = document.getElementById("timer");
         if (!timer || !snap) return;
@@ -591,6 +604,7 @@
             }
             window.highWireSeed = seed;
             window.highWireCount = "";
+            resetHud();
             running = true;
             preview = false;
             paused = false;
