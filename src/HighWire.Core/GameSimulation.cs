@@ -27,6 +27,11 @@ public sealed class GameSimulation
     private int _runeCursor;
     private PlayerCommand _player;
     private readonly List<SimEvent> _events = new();
+    private int _bufUp;
+    private int _bufDown;
+    private int _bufShield;
+    private int _bufDash;
+    private int _bufEncore;
 
     public GameSimulation(int seed, RoundSchedule? schedule = null, int stage = 1, Difficulty difficulty = Difficulty.Normal)
     {
@@ -81,7 +86,10 @@ public sealed class GameSimulation
     public void SetPaused(bool paused)
     {
         if (Phase == RoundPhase.Running && paused)
+        {
             Phase = RoundPhase.Paused;
+            ClearBuffers();
+        }
         else if (Phase == RoundPhase.Paused && !paused)
             Phase = RoundPhase.Running;
     }
@@ -97,8 +105,11 @@ public sealed class GameSimulation
         TicksLeft--;
         _events.Clear();
 
-        ApplyCommand(Walkers[GameConstants.PlayerIndex], _player);
-        _player = new PlayerCommand(_player.Move, false, false, false);
+        ArmBuffers(_player);
+        ApplyCommand(Walkers[GameConstants.PlayerIndex], Buffered(_player));
+        ConsumeFiredBuffers(Walkers[GameConstants.PlayerIndex]);
+        TickBuffers();
+        _player = new PlayerCommand(_player.Move, false, false, false, false, false, _player.Lean);
 
         for (var i = 1; i < Walkers.Count; i++)
         {
@@ -231,6 +242,62 @@ public sealed class GameSimulation
             TryJump(walker, -1);
         else if (command.JumpDown)
             TryJump(walker, 1);
+
+    }
+
+    private void ArmBuffers(PlayerCommand command)
+    {
+        if (command.JumpUp)
+        {
+            _bufUp = GameConstants.InputBufferTicks;
+            _bufDown = 0;
+        }
+        if (command.JumpDown)
+        {
+            _bufDown = GameConstants.InputBufferTicks;
+            _bufUp = 0;
+        }
+        if (command.Shield) _bufShield = GameConstants.InputBufferTicks;
+        if (command.Dash) _bufDash = GameConstants.InputBufferTicks;
+        if (command.Encore) _bufEncore = GameConstants.InputBufferTicks;
+    }
+
+    private PlayerCommand Buffered(PlayerCommand command) => new(
+        command.Move,
+        command.JumpUp || _bufUp > 0,
+        command.JumpDown || _bufDown > 0,
+        command.Shield || _bufShield > 0,
+        command.Dash || _bufDash > 0,
+        command.Encore || _bufEncore > 0,
+        command.Lean);
+
+    private void TickBuffers()
+    {
+        if (_bufUp > 0) _bufUp--;
+        if (_bufDown > 0) _bufDown--;
+        if (_bufShield > 0) _bufShield--;
+        if (_bufDash > 0) _bufDash--;
+        if (_bufEncore > 0) _bufEncore--;
+    }
+
+    private void ConsumeFiredBuffers(Walker walker)
+    {
+        if (walker.Mood == WalkerMood.Jumping && walker.JumpTicksLeft == GameConstants.JumpTicks)
+        {
+            _bufUp = 0;
+            _bufDown = 0;
+        }
+        if (walker.ShieldTicksLeft == GameConstants.ShieldTicks)
+            _bufShield = 0;
+        if (walker.DashTicksLeft == GameConstants.DashTicks)
+            _bufDash = 0;
+        if (walker.EncoreTicksLeft == GameConstants.EncoreTicks)
+            _bufEncore = 0;
+    }
+
+    private void ClearBuffers()
+    {
+        _bufUp = _bufDown = _bufShield = _bufDash = _bufEncore = 0;
     }
 
     private void TryShield(Walker walker, bool pressed)
@@ -277,7 +344,14 @@ public sealed class GameSimulation
             return;
         var target = walker.Lane + delta;
         if (target < 0 || target >= GameConstants.LaneCount)
+        {
+            if (walker.IsPlayer)
+            {
+                if (delta < 0) _bufUp = 0;
+                else _bufDown = 0;
+            }
             return;
+        }
         walker.JumpFromLane = walker.Lane;
         walker.JumpToLane = target;
         walker.JumpTicksLeft = GameConstants.JumpTicks;
@@ -301,6 +375,8 @@ public sealed class GameSimulation
                 return;
             }
             walker.ResetToStart();
+            if (walker.IsPlayer)
+                ClearBuffers();
             Emit(SimEventKind.Respawn, walker);
             return;
         }
@@ -408,7 +484,7 @@ public sealed class GameSimulation
                 torque += tuning.FrayTorque * MathF.Sin(Tick * 0.2f + walker.Lane);
             foreach (var gust in _gusts)
             {
-                if (gust.Lane == walker.Lane)
+                if (gust.Lane == walker.Lane && gust.Pushing)
                     torque -= tuning.GustTorque;
             }
             foreach (var dagger in _daggers)
@@ -480,7 +556,7 @@ public sealed class GameSimulation
             {
                 if (walker.IsSafe || walker.Dashing)
                     continue;
-                if (!OccupiesLane(walker, gust.Lane))
+                if (!gust.Pushing || !OccupiesLane(walker, gust.Lane))
                     continue;
                 walker.X = ClampRope(walker.X - GameConstants.GustPushSpeed * GameConstants.TickDuration);
             }
@@ -592,7 +668,7 @@ public sealed class GameSimulation
             var cue = _schedule.Gusts[_gustCursor++];
             if (cue.Lane < 0 || cue.Lane >= GameConstants.LaneCount)
                 continue;
-            _gusts.Add(new Gust { Lane = cue.Lane, TicksLeft = GameConstants.GustTicks });
+            _gusts.Add(new Gust { Lane = cue.Lane, WarningTicksLeft = GameConstants.GustWarningTicks, TicksLeft = GameConstants.GustTicks });
             _events.Add(new SimEvent(SimEventKind.Gust, -1, cue.Lane, 0.5f, Tick));
         }
 
@@ -634,8 +710,11 @@ public sealed class GameSimulation
 
         for (var i = _gusts.Count - 1; i >= 0; i--)
         {
-            _gusts[i].TicksLeft--;
-            if (_gusts[i].TicksLeft <= 0)
+            if (_gusts[i].WarningTicksLeft > 0)
+                _gusts[i].WarningTicksLeft--;
+            else
+                _gusts[i].TicksLeft--;
+            if (_gusts[i].WarningTicksLeft <= 0 && _gusts[i].TicksLeft <= 0)
                 _gusts.RemoveAt(i);
         }
     }
@@ -699,6 +778,8 @@ public sealed class GameSimulation
         walker.Falls++;
         walker.Combo = 0;
         walker.Mood = WalkerMood.Falling;
+        if (walker.IsPlayer)
+            ClearBuffers();
         walker.FallTicksLeft = GameConstants.FallTicks;
         walker.JumpTicksLeft = 0;
         walker.ShieldTicksLeft = 0;

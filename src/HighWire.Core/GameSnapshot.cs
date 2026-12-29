@@ -106,7 +106,9 @@ public sealed class GameSnapshot
             Gusts = sim.Gusts.Select(g => new GustSnap
             {
                 Lane = g.Lane,
-                Left = g.TicksLeft / (float)GameConstants.TickRate
+                Left = g.TicksLeft / (float)GameConstants.TickRate,
+                Warning = g.WarningTicksLeft > 0,
+                WarningLeft = g.WarningTicksLeft / (float)GameConstants.TickRate
             }).ToArray(),
             Frays = sim.Frays.Select(f => new FraySnap { Lane = f.Lane, X0 = f.X0, X1 = f.X1 }).ToArray(),
             Runes = sim.Runes.Select(r => new RuneSnap
@@ -224,6 +226,8 @@ public sealed class GustSnap
 {
     public int Lane { get; set; }
     public float Left { get; set; }
+    public bool Warning { get; set; }
+    public float WarningLeft { get; set; }
 }
 
 public sealed class FraySnap

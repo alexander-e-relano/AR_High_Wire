@@ -355,6 +355,29 @@ footer {
 
 #blazor-error-ui .dismiss { float: right; cursor: pointer; }
 
+@media (max-height: 520px), (pointer: coarse) {
+    .ability-bar, .hint { display: none; }
+    .touch {
+        bottom: 10px;
+        padding: 0 10px;
+        align-items: flex-end;
+    }
+    .touch-move, .touch-act {
+        display: grid;
+        gap: 8px;
+    }
+    .touch-move { grid-template-columns: 1fr 1fr; }
+    .touch-act { grid-template-columns: repeat(3, minmax(64px, 1fr)); }
+    .touch button {
+        min-width: 68px;
+        min-height: 48px;
+        font-size: 15px;
+        padding: 8px 10px;
+    }
+    .balance { bottom: 8px; left: auto; right: 12px; transform: none; width: 120px; }
+    .hud { padding-bottom: 8px; }
+}
+
 @media (max-width: 720px) {
     .hud { padding: 8px; }
     .board, .abilities { font-size: 11px; }

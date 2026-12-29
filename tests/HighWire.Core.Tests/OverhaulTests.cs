@@ -139,6 +139,10 @@ public class OverhaulTests
         player.Mood = WalkerMood.Running;
         player.GraceTicksLeft = 0;
 
+        StepTicks(sim, GameConstants.GustWarningTicks);
+        Assert.Equal(0.50f, player.X);
+        Assert.Contains(sim.Gusts, g => g.Lane == 1 && g.Pushing);
+
         StepTicks(sim, 30);
 
         Assert.True(player.X < 0.50f);

@@ -121,7 +121,8 @@
         const gauge = document.getElementById("balance");
         if (needle && me) {
             const lean = Math.max(-1.2, Math.min(1.2, me.lean || 0));
-            needle.style.transform = "translateX(" + (lean * 42) + "px)";
+            needle.style.transform = "translateX(" + (lean * 70) + "px)";
+            needle.style.background = Math.abs(lean) >= (snap.wobbleAt || 0.45) ? "#ffb040" : "#f0d7a8";
             gauge?.classList.toggle("wobble", !!me.wobbling);
         }
         const prog = document.getElementById("rope-progress");

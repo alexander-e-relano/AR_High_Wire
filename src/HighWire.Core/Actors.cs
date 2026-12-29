@@ -46,7 +46,9 @@ public sealed class Pendulum
 public sealed class Gust
 {
     public required int Lane { get; init; }
+    public int WarningTicksLeft { get; set; }
     public int TicksLeft { get; set; }
+    public bool Pushing => WarningTicksLeft <= 0 && TicksLeft > 0;
 }
 
 public sealed class Fray

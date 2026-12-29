@@ -125,13 +125,21 @@ export function createStage(canvas, quality) {
     const pendulumPool = [];
     const gustMarks = LANE_Z.map(z => {
         const group = new THREE.Group();
-        for (let i = 0; i < 7; i++) {
-            const streak = new THREE.Mesh(
-                new THREE.BoxGeometry(1.4, 0.04, 0.04),
-                new THREE.MeshBasicMaterial({ color: 0xd8ecff, transparent: true, opacity: 0.55 })
+        for (let i = 0; i < 5; i++) {
+            const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.04, 0.05, 1.6, 5),
+                new THREE.MeshStandardMaterial({ color: 0x6a4a38 })
             );
-            streak.position.set(-12 + i * 4, ROPE_Y + 0.8, z);
-            group.add(streak);
+            const cloth = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.15, 0.7),
+                new THREE.MeshStandardMaterial({ color: 0xf0d2a0, side: THREE.DoubleSide, emissive: 0x6a4020, emissiveIntensity: 0.25 })
+            );
+            cloth.position.set(0.55, 0.35, 0);
+            pole.position.set(-14 + i * 7, ROPE_Y + 0.9, z + 0.55);
+            cloth.position.x += pole.position.x;
+            cloth.position.y += pole.position.y;
+            cloth.position.z = pole.position.z;
+            group.add(pole, cloth);
         }
         group.visible = false;
         scene.add(group);
@@ -253,6 +261,7 @@ export function createStage(canvas, quality) {
             if (falling) y -= walker.fall * 16.5;
             rig.group.position.set(worldX(walker.x), y, laneZ(walker.lane));
             poseWalker(rig, walker, dt, walker.id);
+            if (rig.gauge && walker.player) updateGauge(rig.gauge, walker, snap);
         }
 
         const daggers = snap.daggers || [];
@@ -301,8 +310,10 @@ export function createStage(canvas, quality) {
             const mark = gustMarks[gust.lane];
             if (!mark) continue;
             mark.visible = true;
-            mark.children.forEach((streak, i) => {
-                streak.position.x = ((time * 8 + i * 3) % 28) - 14;
+            const whip = gust.warning ? 0.85 : 0.35;
+            mark.children.forEach((part, i) => {
+                if (part.geometry?.type === "PlaneGeometry")
+                    part.rotation.y = Math.sin(time * (gust.warning ? 14 : 7) + i) * whip;
             });
         }
 
@@ -872,8 +883,42 @@ function makeWalker(index, tex) {
         group.add(makeNameTag("You"));
     }
 
+    const gauge = makeBalanceGauge();
+    gauge.visible = index === 0;
+    group.add(gauge);
+
     group.scale.setScalar(2.15);
-    return { group, legL, legR, armL, armR, shield, flash, haste, shieldIcon, ring, cape, scarf, wobble: 0, pendingLand: false };
+    return { group, legL, legR, armL, armR, shield, flash, haste, shieldIcon, ring, cape, scarf, gauge, wobble: 0, pendingLand: false };
+}
+
+function makeBalanceGauge() {
+    const group = new THREE.Group();
+    const arc = new THREE.Mesh(
+        new THREE.RingGeometry(0.42, 0.58, 24, 1, Math.PI * 0.15, Math.PI * 0.7),
+        new THREE.MeshBasicMaterial({ color: 0xf0d7a8, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    const needle = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.5, 0.04),
+        new THREE.MeshBasicMaterial({ color: 0xfff4dc })
+    );
+    needle.position.y = 0.18;
+    group.add(arc, needle);
+    group.position.set(0.85, 1.55, 0);
+    group.userData.arc = arc;
+    group.userData.needle = needle;
+    return group;
+}
+
+function updateGauge(gauge, walker, snap) {
+    const lean = walker.lean || 0;
+    const wobbleAt = snap?.wobbleAt || 0.45;
+    const fallAt = snap?.fallAt || 1;
+    const mag = Math.abs(lean);
+    const color = mag >= fallAt * 0.85 ? 0xff5533 : mag >= wobbleAt ? 0xffb040 : 0xf0d7a8;
+    gauge.userData.arc.material.color.set(color);
+    gauge.userData.needle.material.color.set(color);
+    gauge.userData.needle.rotation.z = -lean * 0.9;
+    gauge.visible = walker.mood !== "falling" && walker.mood !== "eliminated";
 }
 
 function statusPip(color, x) {
