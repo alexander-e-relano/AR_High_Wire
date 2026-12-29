@@ -110,7 +110,7 @@ export function createStage(canvas, quality) {
 
     const laneLights = LANE_Z.map(z => {
         const mesh = new THREE.Mesh(
-            new THREE.PlaneGeometry(SPAN, 0.55),
+            new THREE.PlaneGeometry(SPAN, 1.15),
             new THREE.MeshBasicMaterial({ color: 0xff6a3a, transparent: true, opacity: 0, depthWrite: false })
         );
         mesh.rotation.x = -Math.PI / 2;
@@ -235,6 +235,7 @@ export function createStage(canvas, quality) {
         });
         launchers.forEach(l => { l.arm.rotation.z = -0.2; l.glow.material.emissiveIntensity = 0.25; });
         laneLights.forEach(m => { m.material.opacity = 0; });
+        launchers.forEach(l => { l.muzzle.visible = false; l.glow.material.emissiveIntensity = 0.35; });
         dashMark.visible = false;
     }
 
@@ -286,10 +287,11 @@ export function createStage(canvas, quality) {
         pendulums.forEach((p, i) => {
             const rig = pendulumPool[i];
             const swing = p.striking ? Math.sin(time * 14) * 0.9 : -0.9 + p.progress * 0.5;
-            rig.position.set(worldX(p.x), sag(p.x) + 2.4, laneZ(p.lane));
+            rig.position.set(worldX(p.x), sag(p.x) + 2.8, laneZ(p.lane));
             rig.rotation.z = swing;
-            rig.userData.arc.material.opacity = p.striking ? 0.55 : 0.22 + p.progress * 0.35;
-            rig.userData.arc.scale.setScalar(0.8 + p.progress * 0.5);
+            rig.userData.arc.material.opacity = p.striking ? 0.8 : 0.35 + p.progress * 0.45;
+            rig.userData.arc.scale.setScalar(1.1 + p.progress * 0.7);
+            rig.userData.blade.material.emissiveIntensity = p.striking ? 1.1 : 0.35 + p.progress * 0.4;
         });
 
         gustMarks.forEach(g => { g.visible = false; });
@@ -307,22 +309,27 @@ export function createStage(canvas, quality) {
         laneLights.forEach(m => { m.material.opacity = 0; });
         for (const tell of snap.telegraphs || []) {
             const light = laneLights[tell.lane];
-            if (light) light.material.opacity = 0.12 + tell.progress * 0.28;
+            if (light) light.material.opacity = 0.38 + tell.progress * 0.4;
         }
 
         (snap.launchers || []).forEach(state => {
             const rig = launchers[state.lane];
             if (!rig) return;
             if (state.state === "winding") {
-                rig.arm.rotation.z = -0.2 - state.progress * 0.9;
-                rig.glow.material.emissiveIntensity = 0.4 + state.progress * 1.6;
-                rig.group.rotation.y = Math.sin(time * 8) * 0.04 * state.progress;
+                rig.arm.rotation.z = -0.15 - state.progress * 0.55;
+                rig.wheel.rotation.x += dt * (4 + state.progress * 10);
+                rig.glow.material.emissiveIntensity = 0.6 + state.progress * 2.2;
+                rig.muzzle.visible = state.progress > 0.72;
+                rig.group.rotation.y = Math.sin(time * 10) * 0.05 * state.progress;
             } else if (state.state === "firing") {
-                rig.arm.rotation.z = 0.35;
-                rig.glow.material.emissiveIntensity = 1.8;
+                rig.arm.rotation.z = 0.2;
+                rig.wheel.rotation.x += dt * 2;
+                rig.glow.material.emissiveIntensity = 2.4;
+                rig.muzzle.visible = true;
             } else {
-                rig.arm.rotation.z += (-0.15 - rig.arm.rotation.z) * Math.min(1, dt * 4);
-                rig.glow.material.emissiveIntensity = 0.28;
+                rig.arm.rotation.z += (-0.08 - rig.arm.rotation.z) * Math.min(1, dt * 4);
+                rig.glow.material.emissiveIntensity = 0.35;
+                rig.muzzle.visible = false;
                 rig.group.rotation.y = 0;
             }
         });
@@ -752,25 +759,40 @@ function makeCrowd(low) {
 
 function makeLauncher(lane, z, tex, low) {
     const group = new THREE.Group();
-    const metal = new THREE.MeshStandardMaterial({ map: tex.metal, color: 0x8a6848, metalness: 0.5, roughness: 0.4 });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.5, 1.4), metal);
-    base.position.y = 0.35;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.22, 0.22), metal);
-    arm.position.set(-1.0, 0.95, 0);
-    const glow = new THREE.Mesh(
-        new THREE.SphereGeometry(0.24, 8, 6),
-        new THREE.MeshStandardMaterial({ color: 0xffd0a0, emissive: 0xff6a30, emissiveIntensity: 0.7 })
-    );
-    glow.position.set(-2.0, 0.95, 0);
-    const barrel = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.7, 6), new THREE.MeshStandardMaterial({ color: 0xf0d2b0, emissive: 0xff7030, emissiveIntensity: 0.45, metalness: 0.4, roughness: 0.35 }));
+    const metal = new THREE.MeshStandardMaterial({ map: tex.metal, color: 0xc4a078, metalness: 0.42, roughness: 0.38, emissive: 0x3a2010, emissiveIntensity: 0.2 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x3a2820, metalness: 0.35, roughness: 0.5 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 1.3), dark);
+    base.position.y = 0.1;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.35, 1.05), metal);
+    body.position.set(0.15, 0.95, 0);
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.07, 6, 12), metal);
+    wheel.position.set(0.55, 1.15, 0.62);
+    const arm = new THREE.Group();
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 1.8, 8), metal);
     barrel.rotation.z = Math.PI / 2;
-    barrel.position.set(-2.35, 0.95, 0);
-    group.add(base, arm, glow, barrel);
-    group.position.set(worldX(1) + 2.6, sag(1) + 0.15, z);
-    group.scale.setScalar(1.15);
+    barrel.position.x = -0.9;
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.28, 8), dark);
+    tip.rotation.z = Math.PI / 2;
+    tip.position.x = -1.85;
+    arm.add(barrel, tip);
+    arm.position.set(-0.2, 1.15, 0);
+    const glow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.2, 8, 6),
+        new THREE.MeshStandardMaterial({ color: 0xffe0b0, emissive: 0xff6a30, emissiveIntensity: 0.45 })
+    );
+    glow.position.set(-2.15, 1.15, 0);
+    const muzzle = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0.85 })
+    );
+    muzzle.position.set(-2.35, 1.15, 0);
+    muzzle.visible = false;
+    group.add(base, body, wheel, arm, glow, muzzle);
+    group.position.set(worldX(1) + 2.8, sag(1) - 0.15, z);
+    group.scale.setScalar(1.85);
     group.userData.lane = lane;
-    base.castShadow = !low;
-    return { group, arm, glow };
+    body.castShadow = !low;
+    return { group, arm, glow, wheel, muzzle };
 }
 
 function makeWalker(index, tex) {
@@ -955,24 +977,29 @@ function makeRune(kind) {
 
 function makePendulum() {
     const group = new THREE.Group();
+    const pivot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 8, 6),
+        new THREE.MeshStandardMaterial({ color: 0xd2b48c, metalness: 0.4, roughness: 0.4 })
+    );
     const rod = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.07, 0.07, 2.2, 6),
+        new THREE.CylinderGeometry(0.09, 0.09, 2.3, 6),
         new THREE.MeshStandardMaterial({ color: 0xc4a080, metalness: 0.4, roughness: 0.45 })
     );
-    rod.position.y = -1.1;
+    rod.position.y = -1.15;
     const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(0.22, 1.05, 0.55),
-        new THREE.MeshStandardMaterial({ color: 0xf4efe6, metalness: 0.55, roughness: 0.28, emissive: 0x662818, emissiveIntensity: 0.35 })
+        new THREE.BoxGeometry(0.85, 0.18, 0.7),
+        new THREE.MeshStandardMaterial({ color: 0xf7f1e6, metalness: 0.5, roughness: 0.25, emissive: 0xaa3018, emissiveIntensity: 0.4 })
     );
-    blade.position.y = -2.15;
+    blade.position.y = -2.35;
     const arc = new THREE.Mesh(
-        new THREE.RingGeometry(0.55, 1.15, 18, 1, 0, Math.PI),
-        new THREE.MeshBasicMaterial({ color: 0xff7040, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+        new THREE.RingGeometry(0.7, 1.35, 20),
+        new THREE.MeshBasicMaterial({ color: 0xff7040, transparent: true, opacity: 0.6, side: THREE.DoubleSide })
     );
     arc.rotation.x = -Math.PI / 2;
-    arc.position.y = -2.3;
-    group.add(rod, blade, arc);
+    arc.position.y = -2.7;
+    group.add(pivot, rod, blade, arc);
     group.userData.arc = arc;
-    group.scale.setScalar(1.35);
+    group.userData.blade = blade;
+    group.scale.setScalar(1.45);
     return group;
 }
