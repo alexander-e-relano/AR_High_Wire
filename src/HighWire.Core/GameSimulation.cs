@@ -136,12 +136,20 @@ public sealed class GameSimulation
             EndRound();
     }
 
+    public void EndEarly()
+    {
+        if (Phase is RoundPhase.Running or RoundPhase.Paused)
+            EndRound();
+    }
+
     public IReadOnlyList<ScoreLine> Results()
     {
         var coinsLeft = _coins.Count;
         var rows = Walkers.Select(w =>
         {
             var finished = w.Mood == WalkerMood.Finished;
+            var objective = w.IsPlayer && ProgressRules.ObjectiveMet(StageInfo, w, coinsLeft, finished);
+            var stars = w.IsPlayer ? ProgressRules.Stars(finished, w.Falls, objective) : 0;
             var clear = w.IsPlayer && finished ? ProgressRules.ClearBonus(Stage, Difficulty) : 0;
             return new WalkerResult(
                 w.Index, w.Name, w.Tries, w.Coins,
@@ -151,9 +159,11 @@ public sealed class GameSimulation
                 w.SteadyTicks / 6,
                 w.BestCombo * 15,
                 w.Saves * 25,
-                clear);
+                clear,
+                w.Falls,
+                stars,
+                objective);
         }).ToList();
-        _ = coinsLeft;
         return Scoring.Rank(rows);
     }
 
@@ -161,7 +171,7 @@ public sealed class GameSimulation
     {
         var parts = new List<string> { Tick.ToString(), TicksLeft.ToString(), Phase.ToString() };
         foreach (var w in Walkers)
-            parts.Add($"{w.Index}:{w.X:F4}:{w.Lane}:{w.Tries}:{w.Coins}:{w.Mood}:{w.FinishTick}:{w.ShieldTicksLeft}:{w.DashCooldownLeft}:{w.EncoreUsed}:{w.HasteTicksLeft}:{w.StaggerTicksLeft}:{w.Lean:F3}:{w.Combo}");
+            parts.Add($"{w.Index}:{w.X:F4}:{w.Lane}:{w.Tries}:{w.Coins}:{w.Mood}:{w.FinishTick}:{w.ShieldTicksLeft}:{w.DashCooldownLeft}:{w.EncoreUsed}:{w.HasteTicksLeft}:{w.StaggerTicksLeft}:{w.Lean:F3}:{w.Combo}:{w.Speed:F4}");
         foreach (var d in _daggers)
             parts.Add($"d:{d.Lane}:{d.X:F4}");
         foreach (var c in _coins)
@@ -388,16 +398,24 @@ public sealed class GameSimulation
         {
             var step = GameConstants.DashDistance / GameConstants.DashTicks;
             walker.X = ClampRope(walker.X + step);
+            walker.Speed = step / GameConstants.TickDuration;
             walker.DashTicksLeft--;
+            if (walker.DashTicksLeft <= 0)
+                walker.Speed = 0;
             walker.Mood = WalkerMood.Running;
             return;
         }
 
-        var speed = CurrentSpeed(walker);
+        var top = CurrentSpeed(walker);
+        var target = walker.PendingMove * top;
+        var rate = Math.Abs(target) < Math.Abs(walker.Speed) || Math.Sign(target) != Math.Sign(walker.Speed) && walker.Speed != 0
+            ? GameConstants.WalkBrake
+            : GameConstants.WalkAccel;
+        walker.Speed = Approach(walker.Speed, target, rate * GameConstants.TickDuration);
 
         if (walker.Mood == WalkerMood.Jumping)
         {
-            walker.X = ClampRope(walker.X + walker.PendingMove * speed * GameConstants.TickDuration);
+            walker.X = ClampRope(walker.X + walker.Speed * GameConstants.TickDuration);
             walker.JumpTicksLeft--;
             if (walker.JumpTicksLeft <= 0)
             {
@@ -408,11 +426,22 @@ public sealed class GameSimulation
             return;
         }
 
-        if (walker.PendingMove != 0)
+        if (walker.Speed != 0f)
         {
-            walker.X = ClampRope(walker.X + walker.PendingMove * speed * GameConstants.TickDuration);
+            walker.X = ClampRope(walker.X + walker.Speed * GameConstants.TickDuration);
             walker.Mood = WalkerMood.Running;
         }
+        else if (walker.Mood == WalkerMood.Running && walker.PendingMove == 0)
+        {
+            walker.Mood = WalkerMood.Ready;
+        }
+    }
+
+    private static float Approach(float current, float target, float maxDelta)
+    {
+        if (current < target)
+            return Math.Min(target, current + maxDelta);
+        return Math.Max(target, current - maxDelta);
     }
 
     private static void TickDown(Walker walker)
@@ -467,9 +496,8 @@ public sealed class GameSimulation
                 continue;
             }
 
-            var speed = walker.PendingMove * GameConstants.WalkSpeed;
-            var accel = speed - walker.LastSpeed;
-            walker.LastSpeed = speed;
+            var accel = walker.Speed - walker.LastSpeed;
+            walker.LastSpeed = walker.Speed;
 
             var torque = accel * tuning.WalkTorque * 8f;
             if (walker.LandedThisTick)
@@ -785,6 +813,8 @@ public sealed class GameSimulation
         walker.ShieldTicksLeft = 0;
         walker.DashTicksLeft = 0;
         walker.PendingMove = 0;
+        walker.Speed = 0;
+        walker.LastSpeed = 0;
         walker.HitFlashTicksLeft = 12;
         Emit(SimEventKind.Hit, walker);
     }

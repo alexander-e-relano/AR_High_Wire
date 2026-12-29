@@ -46,6 +46,9 @@ public static class GameSession
     public static void SetPaused(bool paused) => _sim?.SetPaused(paused);
 
     [JSInvokable]
+    public static void EndEarly() => _sim?.EndEarly();
+
+    [JSInvokable]
     public static string ResultsJson()
     {
         if (_sim is null)
@@ -67,6 +70,9 @@ public static class GameSession
             ComboBonus = line.ComboBonus,
             SaveBonus = line.SaveBonus,
             ClearBonus = line.ClearBonus,
+            Falls = line.Falls,
+            Stars = line.Stars,
+            ObjectiveMet = line.ObjectiveMet,
             Player = line.Index == GameConstants.PlayerIndex
         }), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
     }
@@ -88,6 +94,9 @@ public static class GameSession
         public int ComboBonus { get; set; }
         public int SaveBonus { get; set; }
         public int ClearBonus { get; set; }
+        public int Falls { get; set; }
+        public int Stars { get; set; }
+        public bool ObjectiveMet { get; set; }
         public bool Player { get; set; }
     }
 }

@@ -17,6 +17,8 @@ public static class GameConstants
     public const int FirstPlaceBonus = 200;
 
     public const float WalkSpeed = 0.155f;
+    public const float WalkAccel = 1.15f;
+    public const float WalkBrake = 1.55f;
     public const float JumpDuration = 0.34f;
     public const float ShieldDuration = 2f;
     public const float ShieldCooldown = 12f;

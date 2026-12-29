@@ -6,6 +6,7 @@
     let stageIndex = 1;
     let difficulty = 1;
     let daily = false;
+    let runningDaily = false;
     let running = false;
     let paused = false;
     let raf = 0;
@@ -25,8 +26,18 @@
     let hintTimer = 0;
     let preview = false;
     let loopId = 0;
+    let coachStep = 0;
+    let lastFoot = 0;
 
     const STEP = 1000 / 60;
+    const OBJECTIVES = [
+        "",
+        "Finish without falling",
+        "Finish without using shield",
+        "Finish with every coin collected",
+        "Finish without falling",
+        "Finish without falling"
+    ];
 
     function readProgress() {
         try {
@@ -85,6 +96,7 @@
         audio = audioMod.createAudio();
         window.highWireQuality = quality;
         window.highWirePerf = () => stage?.perf?.();
+        canvas.addEventListener("pointerdown", onCanvasPointer);
     }
 
     function defaultQuality() {
@@ -100,18 +112,12 @@
         timer.textContent = m + ":" + s;
         const tries = document.getElementById("tries");
         const gold = document.getElementById("gold");
-        const shield = document.getElementById("shield");
         if (tries) tries.textContent = String(snap.hud.tries);
         if (gold) gold.textContent = String(snap.hud.coins);
-        if (shield) {
-            if (snap.hud.shield > 0) shield.textContent = snap.hud.shield.toFixed(1) + "s";
-            else if (snap.hud.cooldown > 0) shield.textContent = Math.ceil(snap.hud.cooldown) + "s";
-            else shield.textContent = "Ready";
-        }
-        setAbility("ability-hop", "Hop", true, 0, 1);
-        setAbility("ability-shield", snap.hud.shield > 0 ? snap.hud.shield.toFixed(1) + "s" : "Shield", snap.hud.cooldown <= 0 || snap.hud.shield > 0, snap.hud.cooldown, snap.hud.cooldownMax || 12);
-        setAbility("ability-dash", snap.hud.dashCooldown > 0 ? Math.ceil(snap.hud.dashCooldown) + "s" : "Dash", snap.hud.dashCooldown <= 0, snap.hud.dashCooldown, snap.hud.dashCooldownMax || 6);
-        setAbility("ability-encore", snap.hud.encoreReady ? "Encore" : "Spent", snap.hud.encoreReady, snap.hud.encoreReady ? 0 : 1, 1);
+        setAbility("ability-hop", "Hop", true, 0, 1, false);
+        setAbility("ability-shield", snap.hud.shield > 0 ? snap.hud.shield.toFixed(1) + "s" : "Shield", snap.hud.cooldown <= 0 || snap.hud.shield > 0, snap.hud.cooldown, snap.hud.cooldownMax || 12, snap.hud.shield > 0);
+        setAbility("ability-dash", snap.hud.dashCooldown > 0 ? Math.ceil(snap.hud.dashCooldown) + "s" : "Dash", snap.hud.dashCooldown <= 0, snap.hud.dashCooldown, snap.hud.dashCooldownMax || 6, false);
+        setAbility("ability-encore", snap.hud.encoreReady ? "Encore" : "Spent", snap.hud.encoreReady, snap.hud.encoreReady ? 0 : 1, 1, snap.hud.encore > 0);
         const haste = document.getElementById("haste");
         if (haste) haste.textContent = snap.hud.haste > 0 ? snap.hud.haste.toFixed(1) + "s" : "—";
         const me = (snap.walkers || []).find(w => w.player);
@@ -121,11 +127,22 @@
         if (stageLabel) stageLabel.textContent = (snap.stageName || "Stage") + " · " + (snap.difficulty || "");
         const needle = document.getElementById("balance-needle");
         const gauge = document.getElementById("balance");
+        const leanRead = document.getElementById("lean-read");
         if (needle && me) {
             const lean = Math.max(-1.2, Math.min(1.2, me.lean || 0));
             needle.style.transform = "rotate(" + (lean * 58) + "deg)";
-            needle.style.background = Math.abs(lean) >= (snap.wobbleAt || 0.45) ? "#ffb040" : "#fff4d4";
+            const mag = Math.abs(lean);
+            const wobbleAt = snap.wobbleAt || 0.45;
+            const fallAt = snap.fallAt || 1;
+            needle.style.background = mag >= fallAt * 0.85 ? "#ff5a4a" : mag >= wobbleAt ? "#ffb040" : "#fff4d4";
             gauge?.classList.toggle("wobble", !!me.wobbling);
+            gauge?.classList.toggle("danger", mag >= wobbleAt);
+            if (leanRead) {
+                if (me.mood === "falling") leanRead.textContent = "Falling";
+                else if (me.wobbling) leanRead.textContent = lean > 0 ? "Lean left" : "Lean right";
+                else if (mag >= wobbleAt * 0.7) leanRead.textContent = lean > 0 ? "Tipping right" : "Tipping left";
+                else leanRead.textContent = "Steady";
+            }
         }
         const prog = document.getElementById("rope-progress");
         if (prog && me) prog.style.width = Math.round(Math.max(0, Math.min(1, me.x)) * 100) + "%";
@@ -143,14 +160,17 @@
                 return `<div class="${cls}"><span>${row.name}${mark}</span><span>${row.score}</span></div>`;
             }).join("");
         }
+        updateCoach(snap, me);
+        updateBanner(me);
     }
 
-    function setAbility(id, label, ready, cooldown, max) {
+    function setAbility(id, label, ready, cooldown, max, active) {
         const el = document.getElementById(id);
         if (!el) return;
         const text = el.querySelector("strong");
         if (text) text.textContent = label;
         el.classList.toggle("cooling", !ready);
+        el.classList.toggle("active", !!active);
         const sweep = el.querySelector(".sweep");
         if (sweep) {
             const t = max > 0 ? Math.max(0, Math.min(1, cooldown / max)) : 0;
@@ -164,6 +184,50 @@
         root.innerHTML = (items || []).map(f =>
             `<span style="left:${f.x}%;top:${f.y}%;opacity:${Math.max(0, f.life)}">${f.text}</span>`
         ).join("");
+    }
+
+    function updateCoach(snap, me) {
+        const el = document.getElementById("coach");
+        if (!el) return;
+        if (!running || stageIndex !== 1 || localStorage.getItem("highwire-coach") === "1" || !me) {
+            el.hidden = true;
+            return;
+        }
+        if (coachStep === 0 && me.x > 0.08) coachStep = 1;
+        if (coachStep === 1 && (snap.telegraphs || []).some(t => t.lane === Math.round(me.lane))) coachStep = 2;
+        if (coachStep === 2 && me.lane !== 1) coachStep = 3;
+        if (coachStep >= 2 && me.wobbling) coachStep = 3;
+        if (coachStep >= 3 && !me.wobbling && me.x > 0.28) {
+            localStorage.setItem("highwire-coach", "1");
+            el.hidden = true;
+            return;
+        }
+        const lines = [
+            "Hold D to walk toward the finish.",
+            "A rope is lighting. Hop with Q or S, or click the next rope.",
+            "Watch the lean. Hold the opposite arrow to recover.",
+            "Good. Keep the needle near the middle."
+        ];
+        el.hidden = false;
+        el.textContent = lines[Math.min(coachStep, lines.length - 1)];
+    }
+
+    function updateBanner(me) {
+        const banner = document.getElementById("banner");
+        const skip = document.getElementById("skip");
+        if (!banner || !skip || !me) return;
+        if (me.mood === "eliminated") {
+            banner.hidden = false;
+            banner.textContent = "You're out";
+            skip.hidden = false;
+        } else if (me.mood === "finished") {
+            banner.hidden = false;
+            banner.textContent = "Safe on the far platform";
+            skip.hidden = false;
+        } else {
+            banner.hidden = true;
+            skip.hidden = true;
+        }
     }
 
     function react(snap) {
@@ -185,7 +249,13 @@
             else if (ev.kind === "wobble" && ev.walker === 0) audio.wobble();
             else if (ev.kind === "save" && ev.walker === 0) audio.save();
             else if (ev.kind === "balancefall" && ev.walker === 0) audio.fall();
-            else if (ev.kind === "jump" && ev.walker === 0) audio.step();
+            else if (ev.kind === "jump" && ev.walker === 0) audio.land();
+            else if (ev.kind === "eliminate" && ev.walker === 0) audio.fail();
+        }
+        const me = (snap.walkers || []).find(w => w.player);
+        if (me && Math.abs(me.speed || 0) > 0.04 && snap.tick - lastFoot > 10) {
+            audio.step();
+            lastFoot = snap.tick;
         }
         window.highWireEvents = snap.events;
         window.highWirePerf = () => stage?.perf?.();
@@ -222,18 +292,20 @@
         const results = DotNet.invokeMethod("HighWire.App", "ResultsJson");
         const parsed = JSON.parse(results);
         const player = parsed.find(r => r.player) || parsed[0];
-        const me = lastSnap?.walkers?.find(w => w.player);
         highWire.recordRound({
             finished: !!player?.finished,
             stage: stageIndex,
             total: player?.total || 0,
-            stars: player?.finished ? ((me?.falls || 0) === 0 ? 2 : 1) : 0,
-            falls: Math.max(0, 3 - (player?.triesLeft ?? 3)),
+            stars: player?.stars || 0,
+            falls: player?.falls || 0,
             saves: player?.saveBonus ? 1 : 0,
             combo: Math.round((player?.comboBonus || 0) / 15),
-            daily: false
+            daily: runningDaily
         });
+        runningDaily = false;
         const finish = player && player.finished ? player.finishSeconds : null;
+        if (player?.finished) audio?.clear();
+        else audio?.fail();
         if (dotnet) dotnet.invokeMethodAsync("OnRoundEnded", results, player ? player.total : 0, finish);
         lastSnap = snap;
         preview = true;
@@ -318,6 +390,7 @@
         if (down) keys.add(e.code);
         else keys.delete(e.code);
         if (!down) return;
+        audio?.unlock();
         if (e.code === "Escape") { setPaused(!paused); return; }
         if (paused || !running || countdown > 0) return;
         if (e.code === "ArrowUp" || e.code === "KeyQ") taps.up = true;
@@ -325,6 +398,18 @@
         if (e.code === "KeyW" || e.code === "ShiftLeft" || e.code === "ShiftRight") taps.shield = true;
         if (e.code === "KeyE") taps.dash = true;
         if (e.code === "KeyR") taps.encore = true;
+    }
+
+    function onCanvasPointer(e) {
+        if (!running || paused || countdown > 0 || !stage?.pickLane) return;
+        const canvas = document.getElementById("stage");
+        const rect = canvas.getBoundingClientRect();
+        const lane = stage.pickLane(e.clientX - rect.left, e.clientY - rect.top, lastSnap);
+        const me = lastSnap?.walkers?.find(w => w.player);
+        if (lane == null || !me) return;
+        const current = Math.round(me.lane);
+        if (lane === current - 1) taps.up = true;
+        if (lane === current + 1) taps.down = true;
     }
 
     function bindTouch() {
@@ -352,12 +437,40 @@
                 if (tap === "encore") taps.encore = true;
             };
         });
+        document.querySelectorAll("[data-ability]").forEach(btn => {
+            btn.onpointerdown = (e) => {
+                e.preventDefault();
+                const ability = btn.getAttribute("data-ability");
+                if (ability === "hop") taps.up = true;
+                if (ability === "shield") taps.shield = true;
+                if (ability === "dash") taps.dash = true;
+                if (ability === "encore") taps.encore = true;
+            };
+        });
+        const gauge = document.getElementById("balance");
+        if (gauge) {
+            const leanAt = (e) => {
+                const rect = gauge.getBoundingClientRect();
+                const mid = rect.left + rect.width / 2;
+                heldLean.left = e.clientX < mid;
+                heldLean.right = e.clientX >= mid;
+            };
+            const clearLean = () => { heldLean.left = false; heldLean.right = false; };
+            gauge.onpointerdown = (e) => { e.preventDefault(); gauge.setPointerCapture(e.pointerId); leanAt(e); };
+            gauge.onpointermove = (e) => { if (e.buttons) leanAt(e); };
+            gauge.onpointerup = clearLean;
+            gauge.onpointercancel = clearLean;
+        }
         const resume = document.getElementById("resume");
         const quit = document.getElementById("quit");
         if (resume) resume.onclick = () => setPaused(false);
         if (quit) quit.onclick = () => { haltAndPreview(); if (dotnet) dotnet.invokeMethodAsync("OnQuit"); };
         const restart = document.getElementById("restart");
         if (restart) restart.onclick = () => { window.highWire.start(false, false); };
+        const skip = document.getElementById("skip");
+        if (skip) skip.onclick = () => {
+            DotNet.invokeMethod("HighWire.App", "EndEarly");
+        };
     }
 
     function layoutGuard() {
@@ -378,8 +491,15 @@
         loopId++;
         cancelAnimationFrame(raf);
         keys.clear();
+        heldLean.left = heldLean.right = false;
         audio?.stopAmbient();
         setCountdownLabel("");
+        const coach = document.getElementById("coach");
+        if (coach) coach.hidden = true;
+        const banner = document.getElementById("banner");
+        if (banner) banner.hidden = true;
+        const skip = document.getElementById("skip");
+        if (skip) skip.hidden = true;
     }
 
     function haltAndPreview() {
@@ -404,6 +524,7 @@
             const best = readBest();
             window.addEventListener("keydown", e => onKey(e, true));
             window.addEventListener("keyup", e => onKey(e, false));
+            window.addEventListener("pointerdown", () => audio?.unlock(), { once: false });
             window.addEventListener("blur", () => setPaused(true));
             document.addEventListener("visibilitychange", () => { if (document.hidden) setPaused(true); });
             window.addEventListener("resize", layoutGuard);
@@ -450,8 +571,10 @@
             bindTouch();
             layoutGuard();
             const params = new URLSearchParams(location.search);
+            runningDaily = daily;
             const seed = daily ? dailySeed() : params.has("seed") ? Number(params.get("seed")) || 1 : (Date.now() % 100000) + 1;
             daily = false;
+            coachStep = 0;
             showStageIntro();
             const hint = document.getElementById("hint");
             if (hint) {
@@ -502,12 +625,12 @@
                         const locked = n > progress.unlock;
                         const stars = "★".repeat(progress.stars[n] || 0) + "☆".repeat(3 - (progress.stars[n] || 0));
                         const best = progress.best[n] ? " · best " + progress.best[n] : "";
-                        return `<button ${locked ? "disabled" : ""} data-stage="${n}">${n}. ${name} ${locked ? "locked" : stars + best}</button>`;
+                        const detail = locked ? "Locked" : stars + best;
+                        return `<button ${locked ? "disabled" : ""} data-stage="${n}"><strong>${n}. ${name}</strong><small>${detail} · ${OBJECTIVES[n]}</small></button>`;
                     }).join("");
                     list.querySelectorAll("button[data-stage]").forEach(btn => {
                         btn.onclick = () => {
                             highWire.chooseStage(btn.getAttribute("data-stage"));
-                            document.querySelector(".title-panel, .panel");
                             if (dotnet) dotnet.invokeMethodAsync("OnPlayStage");
                         };
                     });
@@ -525,18 +648,22 @@
                     ["finale", "Clear the finale"],
                     ["daily", "Finish the daily challenge"]
                 ];
-                if (list) list.innerHTML = all.map(([id, label]) => `<li>${progress.awards.includes(id) ? "Unlocked" : "Locked"} · ${label}</li>`).join("");
+                if (list) list.innerHTML = all.map(([id, label]) => {
+                    const got = progress.awards.includes(id);
+                    return `<li class="${got ? "got" : ""}"><span>${label}</span><span>${got ? "Unlocked" : "Locked"}</span></li>`;
+                }).join("");
             }
         },
         recordRound(payload) {
             const progress = readProgress();
             const player = payload;
+            const stageNo = player.stage || stageIndex;
             if (player.finished) {
-                progress.unlock = Math.min(5, Math.max(progress.unlock, (player.stage || stageIndex) + 1));
-                progress.stars[player.stage || stage] = Math.max(progress.stars[player.stage || stage] || 0, player.stars || 1);
-                progress.best[player.stage || stage] = Math.max(progress.best[player.stage || stage] || 0, player.total || 0);
+                progress.unlock = Math.min(5, Math.max(progress.unlock, stageNo + 1));
+                progress.stars[stageNo] = Math.max(progress.stars[stageNo] || 0, player.stars || 1);
+                progress.best[stageNo] = Math.max(progress.best[stageNo] || 0, player.total || 0);
                 unlock(progress, "first-cross");
-                if ((player.stage || stageIndex) >= 5) unlock(progress, "finale");
+                if (stageNo >= 5) unlock(progress, "finale");
                 if ((player.falls || 0) === 0) unlock(progress, "no-fall");
                 if (player.daily) unlock(progress, "daily");
             }

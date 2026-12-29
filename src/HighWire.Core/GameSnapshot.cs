@@ -75,6 +75,8 @@ public sealed class GameSnapshot
                 Flash = w.HitFlashTicksLeft > 0,
                 Frayed = sim.OnFray(w),
                 Lean = w.Lean,
+                LeanInput = w.LeanInput,
+                Speed = w.Speed,
                 Wobbling = w.Wobbling,
                 Combo = w.Combo,
                 Steady = w.SteadyBuffTicks / (float)GameConstants.TickRate
@@ -182,6 +184,8 @@ public sealed class WalkerSnap
     public bool Flash { get; set; }
     public bool Frayed { get; set; }
     public float Lean { get; set; }
+    public int LeanInput { get; set; }
+    public float Speed { get; set; }
     public bool Wobbling { get; set; }
     public int Combo { get; set; }
     public float Steady { get; set; }

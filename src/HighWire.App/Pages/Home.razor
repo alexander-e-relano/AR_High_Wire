@@ -9,14 +9,20 @@
         <section class="panel title-panel">
             <p class="eyebrow">A carnival sideshow</p>
             <h1>High Wire</h1>
-            <p class="lede">Cross four ropes above the carnival pit. Launchers wind up, hazards swing and shove, and the far keep is the only safe ground.</p>
+            <p class="hook">Walk. Lean. Cross.</p>
+            <p class="lede">Four ropes, three rivals, sixty seconds. Launchers light a rope, then a blade flies. Keep your balance and reach the far platform.</p>
+            <dl class="meta-card">
+                <div><dt>Genre</dt><dd>Arcade crossing</dd></div>
+                <div><dt>Players</dt><dd>1, with 3 rivals</dd></div>
+                <div><dt>Play with</dt><dd>Keyboard, mouse, touch</dd></div>
+            </dl>
             <div class="actions">
                 <button class="primary" @onclick='() => Go("stages")'>Play</button>
                 <button @onclick='() => Go("howto")'>How to play</button>
                 <button @onclick='() => Go("awards")'>Achievements</button>
                 <button @onclick='() => Go("settings")'>Settings</button>
             </div>
-            <p class="note">A/D walk. Hold Left or Right to lean. Q and S hop.</p>
+            <p class="note">A/D walk. Hold arrows to lean. Q and S hop. Click a neighbouring rope to hop.</p>
             @if (_bestScore > 0)
             {
                 <p class="best">Personal best @_bestScore@(_bestTime is null ? "" : $" · best finish {_bestTime:0.0}s")</p>
@@ -25,30 +31,27 @@
     }
     else if (_screen == "howto")
     {
-        <section class="panel">
+        <section class="panel howto">
             <h1>How to play</h1>
-            <ul class="rules">
-                <li>Four ropes run from the left platform to the right. You and three rivals each start on a rope.</li>
-                <li>Reach the right platform before 60 seconds. Finishers wait there safely.</li>
-                <li>Launchers on the far side wind up and light a rope about a second before a blade flies toward you.</li>
-                <li>Pendulums mark a rope, then strike. Gusts push you back. Frayed stretches slow you down.</li>
-                <li>Hop to a neighbouring rope. Shield lasts 2 seconds and knocks a blade aside. Dash bursts forward. Encore can be used once each round.</li>
-                <li>Walkers on the same rope can shove each other. A shield ignores the stagger. Hop or dash clear.</li>
-                <li>Coins are worth 40. Haste and ward runes change your speed or grant a short shield. They do not add gold.</li>
-                <li>A hit drops you into the pit and costs one of three tries. Each remaining try is worth 200. The first finisher earns 200, split on a tie.</li>
-            </ul>
             <h2>Controls</h2>
             <ul class="rules">
-                <li>Walk: A / D</li>
-                <li>Lean: hold Left or Right arrow. Lean against the tilt.</li>
-                <li>Hop up: Q or Up</li>
-                <li>Hop down: S or Space</li>
-                <li>Shield: W or Shift</li>
-                <li>Dash: E</li>
+                <li>Walk: A / D, or the Left and Right touch buttons</li>
+                <li>Lean: hold Left or Right arrow, or Lean L / Lean R. Lean against the tilt.</li>
+                <li>Hop up: Q, Up, or click the rope above</li>
+                <li>Hop down: S, Space, or click the rope below</li>
+                <li>Shield: W or Shift. Lasts 2 seconds, then cools down for 12.</li>
+                <li>Dash: E. Bursts forward and cools down for 6 seconds.</li>
                 <li>Encore: R, once per round</li>
-                <li>Pause: Esc. Restart is on the pause card. The round also pauses if the window loses focus.</li>
-                <li>Touch: walk, lean, hop, shield, dash, and encore buttons.</li>
-                <li>Past the warning mark you wobble. Past the limit you fall and lose a try. A steady rune adds damping.</li>
+                <li>Pause: Esc. Restart is on the pause card.</li>
+            </ul>
+            <h2>The crossing</h2>
+            <ul class="rules">
+                <li>Reach the right platform before 60 seconds. Finishers wait there safely.</li>
+                <li>A launcher winds up and lights a rope about a second before a blade flies toward you.</li>
+                <li>Past the warning mark you wobble. Past the limit you fall and lose a try.</li>
+                <li>Pendulums mark a rope, then strike. Gusts push you back. Frayed stretches slow you down.</li>
+                <li>Coins are worth 40. Each remaining try is worth 200. The first finisher earns 200, split on a tie.</li>
+                <li>Stars: finish, finish with no fall, and the stage objective.</li>
             </ul>
             <button class="primary" @onclick='() => Go("title")'>Back</button>
         </section>
@@ -65,6 +68,7 @@
                 </select>
             </label>
             <div class="stage-list" id="stage-list"></div>
+            <p class="note">The daily challenge uses today's date as the seed on the finale rules. It does not replace stage progress.</p>
             <div class="actions">
                 <button @onclick="StartDaily">Daily challenge</button>
                 <button class="primary" @onclick='() => Go("title")'>Back</button>
@@ -75,7 +79,7 @@
     {
         <section class="panel">
             <h1>Achievements</h1>
-            <ul class="rules" id="award-list"></ul>
+            <ul class="award-list" id="award-list"></ul>
             <button class="primary" @onclick='() => Go("title")'>Back</button>
         </section>
     }
@@ -103,34 +107,37 @@
     {
         <div class="hud" id="hud">
             <div class="board ticket" id="board"></div>
-            <div class="timer" id="timer">1:00</div>
+            <div class="clock">
+                <div class="timer" id="timer">1:00</div>
+                <div class="rope-progress ticket">
+                    <i id="rope-progress"></i>
+                    <b class="mark" id="mark-0"></b>
+                    <b class="mark" id="mark-1"></b>
+                    <b class="mark" id="mark-2"></b>
+                    <b class="mark" id="mark-3"></b>
+                </div>
+            </div>
             <div class="abilities ticket">
                 <div class="stage-name"><span>Stage</span><strong id="stage-label">1</strong></div>
                 <div class="stat-row">
-                    <div><i class="ico ico-tries"></i><span>Tries</span><strong id="tries">3</strong></div>
-                    <div><i class="ico ico-gold"></i><span>Gold</span><strong id="gold">0</strong></div>
-                    <div><i class="ico ico-combo"></i><span>Combo</span><strong id="combo">0</strong></div>
-                    <div><i class="ico ico-haste"></i><span>Haste</span><strong id="haste">—</strong></div>
+                    <div><span>Tries</span><strong id="tries">3</strong></div>
+                    <div><span>Coins</span><strong id="gold">0</strong></div>
+                    <div><span>Combo</span><strong id="combo">0</strong></div>
+                    <div><span>Haste</span><strong id="haste">—</strong></div>
                 </div>
-                <div hidden><span>Shield</span><strong id="shield">Ready</strong></div>
             </div>
             <div class="balance ticket" id="balance">
+                <span class="lean-side">L</span>
                 <div class="dial"><i id="balance-needle"></i></div>
-                <span>Lean</span>
-            </div>
-            <div class="rope-progress ticket">
-                <i id="rope-progress"></i>
-                <b class="mark" id="mark-0"></b>
-                <b class="mark" id="mark-1"></b>
-                <b class="mark" id="mark-2"></b>
-                <b class="mark" id="mark-3"></b>
+                <span class="lean-side">R</span>
+                <em id="lean-read">Steady</em>
             </div>
             <p class="hint ticket" id="hint">A/D walk · hold arrows to lean · Q/S hop</p>
             <div class="ability-bar" id="ability-bar">
-                <div class="slot" id="ability-hop"><b class="key">Q</b><i class="ico ico-hop"></i><strong>Hop</strong><i class="sweep"></i></div>
-                <div class="slot" id="ability-shield"><b class="key">W</b><i class="ico ico-shield"></i><strong>Shield</strong><i class="sweep"></i></div>
-                <div class="slot" id="ability-dash"><b class="key">E</b><i class="ico ico-dash"></i><strong>Dash</strong><i class="sweep"></i></div>
-                <div class="slot" id="ability-encore"><b class="key">R</b><i class="ico ico-encore"></i><strong>Encore</strong><i class="sweep"></i></div>
+                <button type="button" class="slot" id="ability-hop" data-ability="hop"><b class="key">Q</b><strong>Hop</strong></button>
+                <button type="button" class="slot" id="ability-shield" data-ability="shield"><b class="key">W</b><strong>Shield</strong><i class="sweep"></i></button>
+                <button type="button" class="slot" id="ability-dash" data-ability="dash"><b class="key">E</b><strong>Dash</strong><i class="sweep"></i></button>
+                <button type="button" class="slot" id="ability-encore" data-ability="encore"><b class="key">R</b><strong>Encore</strong><i class="sweep"></i></button>
             </div>
         </div>
         <div class="touch" id="touch" hidden="@(!_showTouch && !_touchLikely)">
@@ -148,28 +155,39 @@
                 <button data-tap="encore">Encore</button>
             </div>
         </div>
+        <div class="coach ticket" id="coach" hidden></div>
+        <div class="banner" id="banner" hidden></div>
+        <button class="skip" id="skip" hidden>Skip to results</button>
         <div class="stage-intro" id="stage-intro" hidden></div>
         <div class="countdown" id="countdown" hidden></div>
         <div class="floaters" id="floaters"></div>
         <div class="fps" id="fps"></div>
         <div class="pause" id="pause" hidden>
-            <p>Paused</p>
-            <button class="primary" id="resume">Resume</button>
-            <button id="restart">Restart</button>
-            <button id="quit">Leave</button>
+            <div class="panel pause-card">
+                <h1>Paused</h1>
+                <p class="note">A/D walk · arrows lean · Q/S hop · W shield · E dash · R encore</p>
+                <div class="actions">
+                    <button class="primary" id="resume">Resume</button>
+                    <button id="restart">Restart</button>
+                    <button id="quit">Leave</button>
+                </div>
+            </div>
         </div>
     }
     else if (_screen == "results")
     {
+        var player = _results.FirstOrDefault(r => r.Player);
         <section class="panel results">
-            <h1>@(_results.FirstOrDefault(r => r.Player)?.Finished == true ? "Stage clear" : "Stage failed")</h1>
-            <p class="best" id="result-summary"></p>
+            <h1>@(player?.Finished == true ? "Stage clear" : "Stage failed")</h1>
+            <p class="stars" id="result-stars">@StarText(player?.Stars ?? 0)</p>
+            <p class="best" id="result-summary">@ResultSummary(player)</p>
             <ol>
                 @foreach (var row in _results)
                 {
                     <li>
                         <strong>@row.Rank. @row.Name</strong> · @row.Total
-                        <div class="sub">@Hearts(row) · @row.Coins gold · tries @row.TryScore + coins @row.CoinScore + first @row.FirstPlaceScore + balance @row.BalanceBonus + combo @row.ComboBonus + saves @row.SaveBonus + clear @row.ClearBonus · @(row.Finished ? $"{row.FinishSeconds:0.0}s" : "no finish")</div>
+                        <div class="sub">@Hearts(row) · @row.Coins coins · @(row.Finished ? $"{row.FinishSeconds:0.0}s" : "no finish")</div>
+                        <div class="sub">Tries @row.TryScore · coins @row.CoinScore · first @row.FirstPlaceScore · balance @row.BalanceBonus · combo @row.ComboBonus · saves @row.SaveBonus · clear @row.ClearBonus</div>
                     </li>
                 }
             </ol>
@@ -182,7 +200,9 @@
         </section>
     }
 
-    <div class="rotate" id="rotate" hidden>Rotate your phone to landscape.</div>
+    <div class="rotate" id="rotate" hidden>
+        <p>Rotate your phone to landscape.</p>
+    </div>
     <footer>Fan-made, inspired by a carnival tightrope minigame. Not affiliated with Valve.</footer>
 </div>
 
@@ -306,8 +326,19 @@
 
     private static string Hearts(ResultRow row)
     {
-        if (row.Eliminated) return "☠";
+        if (row.Eliminated) return "Out";
         return new string('♥', row.TriesLeft) + new string('♡', Math.Max(0, 3 - row.TriesLeft));
+    }
+
+    private static string StarText(int stars) =>
+        new string('★', Math.Clamp(stars, 0, 3)) + new string('☆', Math.Max(0, 3 - stars));
+
+    private static string ResultSummary(ResultRow? player)
+    {
+        if (player is null) return "";
+        if (!player.Finished) return "The far platform is still waiting. Restart and try the crossing again.";
+        if (player.ObjectiveMet) return "Objective complete.";
+        return player.Falls == 0 ? "Clear. The stage objective is still open." : "Clear. A no-fall run earns the second star.";
     }
 
     private static readonly System.Text.Json.JsonSerializerOptions JsonOptions = new()
@@ -360,6 +391,9 @@
         public int SaveBonus { get; set; }
         public int ClearBonus { get; set; }
         public int Total { get; set; }
+        public int Stars { get; set; }
+        public int Falls { get; set; }
+        public bool ObjectiveMet { get; set; }
         public bool Player { get; set; }
         public bool Finished { get; set; }
         public bool Eliminated { get; set; }

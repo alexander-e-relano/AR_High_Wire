@@ -13,12 +13,14 @@ Live build: https://alexander-e-relano.github.io/AR_High_Wire/
 | Move left / right | A / D or Left / Right | Left, Right |
 | Walk | A / D | Left, Right |
 | Lean | Hold Left / Right arrow | Lean L, Lean R |
-| Hop to the rope above | Q or Up | Hop up |
-| Hop to the rope below | S or Space | Hop down |
-| Shield | W or Shift | Shield |
-| Dash | E | Dash |
-| Encore | R | Encore |
+| Hop to the rope above | Q or Up, or click that rope | Hop up |
+| Hop to the rope below | S or Space, or click that rope | Hop down |
+| Shield | W or Shift, or the Shield card | Shield |
+| Dash | E, or the Dash card | Dash |
+| Encore | R, or the Encore card | Encore |
 | Pause | Esc | — |
+
+Hold the lean dial and drag left or right to lean with the mouse.
 
 The round also pauses when the window loses focus. On a phone held in portrait, rotate to landscape.
 
@@ -44,7 +46,7 @@ Add `?seed=123` to the URL to replay the same dagger and coin pattern.
 - `HighWire.Core` — pure C# rules. A seeded 60 Hz simulation owns walkers, daggers, telegraphs, coins, collisions, abilities, rival decisions, and scoring. No Blazor dependency.
 - `HighWire.App` — Blazor WebAssembly screens (title, how to play, settings, HUD, results). A Three.js scene renders each simulation snapshot. Three.js 0.170.0 is vendored under `wwwroot/js/vendor`. Procedural WebAudio starts after the first click.
 - `HighWire.Core.Tests` — xUnit coverage for hits, shield timing and deflects, jump bounds, coins, dash, encore, bumps, pendulums, gusts, frays, runes, launchers, the timer, elimination, scoring ties, seed determinism, rival bounds, and the events the renderer consumes.
-- `docs/overhaul-plan.md` — the review and plan written before this revision.
+- `docs/transformation-plan.md` — the review and plan written before this revision.
 
 Settings include quality (High/Low), mute, and volume. Phones start on Low.
 

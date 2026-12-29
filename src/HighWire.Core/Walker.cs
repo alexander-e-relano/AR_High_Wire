@@ -72,6 +72,7 @@ public sealed class Walker
     public int SteadyBuffTicks { get; set; }
     public bool UsedShield { get; set; }
     public float LastSpeed { get; set; }
+    public float Speed { get; set; }
     public int LeanInput { get; set; }
     public int DodgeArmed { get; set; }
     public bool LandedThisTick { get; set; }
@@ -118,6 +119,7 @@ public sealed class Walker
         SteadyBuffTicks = 0;
         LeanInput = 0;
         LastSpeed = 0;
+        Speed = 0;
         Mood = WalkerMood.Ready;
         Facing = 1;
         PendingMove = 0;

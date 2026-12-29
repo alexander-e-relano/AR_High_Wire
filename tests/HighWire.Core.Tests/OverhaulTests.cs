@@ -183,11 +183,17 @@ public class OverhaulTests
         Assert.True(player.HasteTicksLeft > 0);
         Assert.Contains(sim.Events, e => e.Kind == SimEventKind.Rune || player.HasteTicksLeft > 0);
 
-        var before = player.X;
-        sim.SetPlayerCommand(new PlayerCommand(1, false, false, false));
-        sim.Step();
-        var gained = player.X - before;
-        Assert.True(gained > GameConstants.WalkSpeed * GameConstants.TickDuration + 0.0001f);
+        var start = player.X;
+        var control = Started(Empty());
+        for (var i = 0; i < 24; i++)
+        {
+            sim.SetPlayerCommand(new PlayerCommand(1, false, false, false));
+            sim.Step();
+            control.SetPlayerCommand(new PlayerCommand(1, false, false, false));
+            control.Step();
+        }
+
+        Assert.True(player.X - start > control.Walkers[0].X + 0.01f);
     }
 
     [Fact]

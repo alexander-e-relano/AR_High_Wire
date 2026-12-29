@@ -4,6 +4,7 @@ export function createAudio() {
     let ambient = null;
     let muted = localStorage.getItem("highwire-mute") === "1";
     let volume = Number(localStorage.getItem("highwire-volume") || "0.7");
+    const phrase = [392, 494, 587, 494, 440, 523, 659, 523];
 
     function ensure() {
         if (ctx) return;
@@ -28,7 +29,7 @@ export function createAudio() {
         const g = ctx.createGain();
         osc.type = type;
         osc.frequency.setValueAtTime(freq, ctx.currentTime);
-        if (slide) osc.frequency.exponentialRampToValueAtTime(slide, ctx.currentTime + dur);
+        if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slide), ctx.currentTime + dur);
         g.gain.setValueAtTime(gain, ctx.currentTime);
         g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
         osc.connect(g);
@@ -56,6 +57,18 @@ export function createAudio() {
         src.start();
     }
 
+    function schedulePhrase(state) {
+        if (!ctx || !ambient) return;
+        const now = ctx.currentTime;
+        const note = phrase[state.step % phrase.length];
+        tone(note, 0.18, "triangle", 0.028);
+        tone(note * 2, 0.12, "sine", 0.012);
+        state.step++;
+        ambient.timer = setTimeout(() => schedulePhrase(state), 280);
+        if (state.step % 4 === 0) noise(0.18, 0.012, 700);
+        void now;
+    }
+
     return {
         unlock() {
             ensure();
@@ -64,26 +77,21 @@ export function createAudio() {
         startAmbient() {
             ensure();
             if (!ctx || ambient) return;
-            const osc = ctx.createOscillator();
-            const osc2 = ctx.createOscillator();
-            const g = ctx.createGain();
-            osc.type = "sine";
-            osc2.type = "triangle";
-            osc.frequency.value = 196;
-            osc2.frequency.value = 247;
-            g.gain.value = 0.028;
-            this.calliope = true;
-            osc.connect(g);
-            osc2.connect(g);
-            g.connect(master);
-            osc.start();
-            osc2.start();
-            ambient = { osc, osc2 };
+            const crowd = ctx.createOscillator();
+            const crowdGain = ctx.createGain();
+            crowd.type = "sawtooth";
+            crowd.frequency.value = 92;
+            crowdGain.gain.value = 0.008;
+            crowd.connect(crowdGain);
+            crowdGain.connect(master);
+            crowd.start();
+            ambient = { crowd, step: 0, timer: 0 };
+            schedulePhrase(ambient);
         },
         stopAmbient() {
             if (!ambient) return;
-            ambient.osc.stop();
-            ambient.osc2.stop();
+            clearTimeout(ambient.timer);
+            try { ambient.crowd.stop(); } catch { /* already stopped */ }
             ambient = null;
         },
         beep(kind) {
@@ -106,7 +114,10 @@ export function createAudio() {
         wind() { ensure(); tone(180, 0.2, "sawtooth", 0.02, 140); },
         wobble() { ensure(); tone(140, 0.18, "sawtooth", 0.035, 90); },
         save() { ensure(); tone(520, 0.16, "triangle", 0.04, 780); },
-        step() { ensure(); noise(0.06, 0.03, 500); },
+        step() { ensure(); noise(0.05, 0.025, 480); },
+        land() { ensure(); noise(0.1, 0.05, 320); tone(180, 0.1, "triangle", 0.03, 90); },
+        clear() { ensure(); tone(523, 0.18, "triangle", 0.05); tone(659, 0.22, "triangle", 0.04); tone(784, 0.32, "sine", 0.035); },
+        fail() { ensure(); tone(196, 0.35, "sawtooth", 0.04, 90); noise(0.3, 0.05, 240); },
         setMuted(value) { muted = !!value; apply(); },
         setVolume(value) { volume = Math.max(0, Math.min(1, value)); apply(); },
         state() { return { muted, volume }; }

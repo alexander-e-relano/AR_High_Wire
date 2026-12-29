@@ -11,7 +11,10 @@ public readonly record struct WalkerResult(
     int BalanceBonus = 0,
     int ComboBonus = 0,
     int SaveBonus = 0,
-    int ClearBonus = 0);
+    int ClearBonus = 0,
+    int Falls = 0,
+    int Stars = 0,
+    bool ObjectiveMet = false);
 
 public sealed class ScoreLine
 {
@@ -31,6 +34,9 @@ public sealed class ScoreLine
     public int ComboBonus { get; init; }
     public int SaveBonus { get; init; }
     public int ClearBonus { get; init; }
+    public int Falls { get; init; }
+    public int Stars { get; init; }
+    public bool ObjectiveMet { get; init; }
     public float? FinishSeconds => Finished ? FinishTick / (float)GameConstants.TickRate : null;
 }
 
@@ -74,6 +80,9 @@ public static class Scoring
                 ComboBonus = walker.ComboBonus,
                 SaveBonus = walker.SaveBonus,
                 ClearBonus = walker.ClearBonus,
+                Falls = walker.Falls,
+                Stars = walker.Stars,
+                ObjectiveMet = walker.ObjectiveMet,
                 Finished = walker.Finished,
                 Eliminated = walker.Eliminated,
                 FinishTick = walker.FinishTick
@@ -107,7 +116,10 @@ public static class Scoring
                 BalanceBonus = line.BalanceBonus,
                 ComboBonus = line.ComboBonus,
                 SaveBonus = line.SaveBonus,
-                ClearBonus = line.ClearBonus
+                ClearBonus = line.ClearBonus,
+                Falls = line.Falls,
+                Stars = line.Stars,
+                ObjectiveMet = line.ObjectiveMet
             };
         }
 

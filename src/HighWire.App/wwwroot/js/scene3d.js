@@ -134,8 +134,8 @@ export function createStage(canvas, quality) {
     renderer.toneMappingExposure = low ? 1.02 : 1.06;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x2a1058);
-    scene.fog = new THREE.FogExp2(0x4a2080, low ? 0.012 : 0.0085);
+    scene.background = new THREE.Color(0x16082e);
+    scene.fog = new THREE.FogExp2(0x2a1458, low ? 0.014 : 0.01);
 
     const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 220);
     const cam = { lookX: 0, lookZ: 0, shake: 0, zoom: 0, intro: 1, hitstop: 0, view: "play" };
@@ -180,19 +180,22 @@ export function createStage(canvas, quality) {
     const laneLights = LANE_Z.map(z => {
         const mesh = new THREE.Mesh(
             new THREE.PlaneGeometry(SPAN, 1.15),
-            new THREE.MeshBasicMaterial({ color: 0xff6a3a, transparent: true, opacity: 0, depthWrite: false })
+            new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0, depthWrite: false })
         );
         mesh.rotation.x = -Math.PI / 2;
-        mesh.position.set(0, ROPE_Y - 0.15, z);
+        mesh.position.set(0, ROPE_Y + 0.02, z);
         scene.add(mesh);
         return mesh;
     });
 
-    const ropeMat = toon(0xfff6d0, { emissive: 0xc88820, emissiveIntensity: 0.55 });
+    const ropeMat = toon(0xfff6d0, { emissive: 0xe0a030, emissiveIntensity: 0.7 });
+    const ropes = [];
     for (let lane = 0; lane < 4; lane++) {
-        const rope = new THREE.Mesh(ropeGeometry(lane, null, 0.095), ropeMat);
+        const rope = new THREE.Mesh(ropeGeometry(lane, null, 0.13), ropeMat);
         scene.add(rope);
+        ropes.push(rope);
     }
+    let ropeStamp = "";
     const ropeDips = new THREE.InstancedMesh(
         new THREE.SphereGeometry(0.28, 8, 6),
         toon(0xffe7a8, { emissive: 0x8a5810, emissiveIntensity: 0.35 }),
@@ -328,11 +331,11 @@ export function createStage(canvas, quality) {
             camera.lookAt(0, 6.4, -1);
         } else {
             camera.position.set(
-                cam.lookX * 0.16 + Math.sin(time * 0.12) * 0.18 + (Math.random() - 0.5) * shake + fly * 8,
-                17.4 + fly * 6 - cam.zoom * 1.1,
-                30.5 + fly * 8 - cam.zoom * 1.6
+                cam.lookX * 0.22 + Math.sin(time * 0.12) * 0.12 + (Math.random() - 0.5) * shake + fly * 7,
+                15.6 + fly * 5.2 - cam.zoom * 1.1,
+                26.8 + fly * 7 - cam.zoom * 1.6
             );
-            camera.lookAt(cam.lookX * 0.2, 5.5 - fly * 0.4, cam.lookZ);
+            camera.lookAt(cam.lookX * 0.24, 5.7 - fly * 0.4, cam.lookZ);
         }
 
         follow.position.set(px, 15.5, pz + 7);
@@ -350,8 +353,10 @@ export function createStage(canvas, quality) {
         world.tick(time, dt, crowdMood, snap);
         crowdMood = Math.max(0, crowdMood - dt * 0.7);
 
-        if (snap) updateActors(snap, dt);
-        else idleActors(dt);
+        if (snap) {
+            updateActors(snap, dt);
+            refreshRopes(snap);
+        } else idleActors(dt);
         updateParticles(dt);
         if (composer) composer.render();
         else renderer.render(scene, camera);
@@ -397,6 +402,7 @@ export function createStage(canvas, quality) {
             rig.group.position.set(worldX(walker.x), y, laneZ(walker.lane));
             poseWalker(rig, walker, dt, walker.id);
             if (rig.gauge && walker.player) updateGauge(rig.gauge, walker, snap);
+            if (rig.tag) rig.tag.visible = walker.mood !== "eliminated";
             const onRope = walker.mood !== "falling" && walker.mood !== "eliminated" && walker.mood !== "jumping";
             setDip(
                 walker.id,
@@ -466,7 +472,7 @@ export function createStage(canvas, quality) {
         laneLights.forEach(m => { m.material.opacity = 0; });
         for (const item of snap.telegraphs || []) {
             const light = laneLights[item.lane];
-            if (light) light.material.opacity = 0.42 + item.progress * 0.4;
+            if (light) light.material.opacity = 0.55 + item.progress * 0.4;
         }
 
         (snap.launchers || []).forEach(state => {
@@ -540,6 +546,12 @@ export function createStage(canvas, quality) {
         if (walker.mood === "falling") {
             rig.group.rotation.z = walker.fall * 2.2;
             rig.group.rotation.x = walker.fall * 1.4;
+        }
+        if (rig.land > 0) {
+            rig.land = Math.max(0, rig.land - dt * 4);
+            rig.group.scale.setScalar(2.95 * (1 - rig.land * 0.08));
+        } else {
+            rig.group.scale.setScalar(2.95);
         }
         if (walker.mood === "finished") {
             rig.armL.rotation.z = 2.3;
@@ -664,9 +676,42 @@ export function createStage(canvas, quality) {
             const rig = walkers[walker.id];
             if (rig?.pendingLand && walker.mood !== "jumping" && walker.mood !== "falling") {
                 rig.wobble = 1;
+                rig.land = 1;
                 rig.pendingLand = false;
             }
         }
+    }
+
+    function refreshRopes(snap) {
+        const stamp = (snap.walkers || []).map(w => `${w.id}:${(w.x || 0).toFixed(3)}:${Math.round(w.lane)}:${w.mood}`).join("|");
+        if (stamp === ropeStamp) return;
+        ropeStamp = stamp;
+        for (let lane = 0; lane < 4; lane++) {
+            const next = ropeGeometry(lane, snap.walkers, 0.13);
+            ropes[lane].geometry.dispose();
+            ropes[lane].geometry = next;
+        }
+    }
+
+    function pickLane(px, py, snap) {
+        const canvas = renderer.domElement;
+        const ndc = new THREE.Vector2((px / canvas.clientWidth) * 2 - 1, -(py / canvas.clientHeight) * 2 + 1);
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(ndc, camera);
+        let best = null;
+        let bestDist = 1.4;
+        for (let lane = 0; lane < 4; lane++) {
+            const point = new THREE.Vector3();
+            const target = new THREE.Vector3(0, sag(0.5), LANE_Z[lane]);
+            const dist = ray.ray.distanceToPoint(target);
+            ray.ray.closestPointToPoint(target, point);
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = lane;
+            }
+        }
+        void snap;
+        return best;
     }
 
     function setIntro() { cam.intro = 1; }
@@ -688,7 +733,7 @@ export function createStage(canvas, quality) {
 
     resize();
     idleActors(0.016);
-    return { render, handleEvents, setIntro, setView, dispose, resize, perf };
+    return { render, handleEvents, setIntro, setView, dispose, resize, perf, pickLane };
 }
 
 function buildWorld(scene, tex, low) {
@@ -896,10 +941,14 @@ function addRing(scene, tex, low) {
     net.position.y = -1.55;
     scene.add(net);
 
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 24), toon(0x3a1860));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 24), toon(0x1a0a32));
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -3.2;
     scene.add(floor);
+    const pit = new THREE.Mesh(new THREE.CircleGeometry(9.4, 24), toon(0x0c0618));
+    pit.rotation.x = -Math.PI / 2;
+    pit.position.y = -2.55;
+    scene.add(pit);
 
     const props = [];
     const ballA = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 8), toon(0xff4d8a));
@@ -1476,8 +1525,9 @@ function makeWalker(index) {
         ring.position.y = 0.03;
         ring.userData.skipOutline = true;
         group.add(ring);
-        group.add(makeNameTag("You"));
     }
+    const tag = makeNameTag(index === 0 ? "You" : ["", "Wren", "Holt", "Sable"][index]);
+    group.add(tag);
 
     const gauge = makeBalanceGauge();
     gauge.visible = index === 0;
@@ -1485,7 +1535,7 @@ function makeWalker(index) {
 
     if (index === 0) [torso, head, pole].forEach(mesh => outlined(mesh, 1.08));
     group.scale.setScalar(2.95);
-    return { group, legL, legR, armL, armR, shield, flash, haste, shieldIcon, ring, cape, scarf, gauge, pole, mouth, eyeL, eyeR, wobble: 0, grin: 0, pendingLand: false };
+    return { group, legL, legR, armL, armR, shield, flash, haste, shieldIcon, ring, cape, scarf, gauge, pole, mouth, eyeL, eyeR, tag, wobble: 0, grin: 0, land: 0, pendingLand: false };
 }
 
 function makeBalanceGauge() {
@@ -1576,12 +1626,12 @@ function makeDagger() {
     hilt.position.x = 0.46;
     const trail = new THREE.Mesh(
         new THREE.BoxGeometry(0.9, 0.045, 0.045),
-        new THREE.MeshBasicMaterial({ color: 0xff5533, transparent: true, opacity: 0.55 })
+        new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.8 })
     );
     trail.position.x = 1.02;
     trail.userData.skipOutline = true;
     group.add(tip, blade, guard, hilt, trail);
-    group.scale.setScalar(1.55);
+    group.scale.setScalar(2.05);
     return group;
 }
 
