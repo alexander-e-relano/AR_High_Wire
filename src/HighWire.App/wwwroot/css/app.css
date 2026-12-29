@@ -1,10 +1,21 @@
+@font-face {
+    font-family: "Bungee";
+    src: url("../fonts/Bungee-Regular.ttf") format("truetype");
+    font-display: swap;
+}
+@font-face {
+    font-family: "Nunito";
+    src: url("../fonts/Nunito-Regular.ttf") format("truetype");
+    font-display: swap;
+}
+
 :root {
     color-scheme: dark;
-    --ink: #f3e6d4;
-    --muted: #cbb8a4;
-    --panel: rgba(16, 8, 10, 0.86);
-    --line: rgba(196, 154, 108, 0.35);
-    --accent: #b23a3a;
+    --ink: #fff6e4;
+    --muted: #f0d2b0;
+    --panel: rgba(58, 16, 88, 0.9);
+    --line: rgba(255, 210, 90, 0.7);
+    --accent: #ff3b6b;
 }
 
 * { box-sizing: border-box; }
@@ -12,9 +23,9 @@
 html, body {
     margin: 0;
     height: 100%;
-    background: #090406;
+    background: #1a0a3a;
     color: var(--ink);
-    font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    font-family: "Nunito", "Segoe UI", sans-serif;
 }
 
 .boot {
@@ -96,8 +107,8 @@ select, input[type="range"] { accent-color: #b23a3a; }
     overflow: auto;
     padding: 28px 28px 22px;
     background: var(--panel);
-    border: 1px solid var(--line);
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+    border: 3px solid var(--line);
+    box-shadow: 0 0 0 6px #ff3b6b, 0 18px 50px rgba(0, 0, 0, 0.45);
 }
 
 .title-panel { text-align: center; }
@@ -112,9 +123,12 @@ select, input[type="range"] { accent-color: #b23a3a; }
 
 h1 {
     margin: 8px 0 10px;
-    font-weight: 500;
-    font-size: clamp(40px, 7vw, 64px);
+    font-family: "Bungee", sans-serif;
+    font-weight: 400;
+    font-size: clamp(36px, 6vw, 58px);
     letter-spacing: 0.04em;
+    color: #ffe27a;
+    text-shadow: 0 3px 0 #7a1848;
 }
 
 h2 { font-size: 20px; font-weight: 500; margin: 18px 0 8px; }
@@ -137,8 +151,8 @@ button {
 }
 
 button.primary {
-    background: #7a2428;
-    border-color: #c46a62;
+    background: #ff3b6b;
+    border-color: #ffe27a;
 }
 
 button:focus-visible { outline: 2px solid #e7c9a0; outline-offset: 2px; }

@@ -3,7 +3,20 @@ import * as THREE from "./vendor/three.module.min.js";
 const LANE_Z = [-5.2, -1.75, 1.75, 5.2];
 const ROPE_Y = 6.15;
 const SPAN = 36;
-const COLORS = [0xf0d2a4, 0xd4846c, 0x8fb8a4, 0xc4a8d8];
+const COLORS = [0xfff1c8, 0xff6b6b, 0x3ec6ff, 0xc084fc];
+
+function toonGradient() {
+    const data = new Uint8Array([40, 40, 40, 255, 140, 140, 140, 255, 220, 220, 220, 255, 255, 255, 255, 255]);
+    const tex = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
+    tex.needsUpdate = true;
+    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter;
+    return tex;
+}
+const TOON = toonGradient();
+function toon(color, extras = {}) {
+    return new THREE.MeshToonMaterial({ color, gradientMap: TOON, ...extras });
+}
 
 function worldX(x) { return -SPAN / 2 + x * SPAN; }
 function laneZ(lane) {
@@ -77,15 +90,17 @@ export function createStage(canvas, quality) {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x14090c);
-    scene.fog = new THREE.FogExp2(0x160b10, low ? 0.012 : 0.009);
+    scene.background = new THREE.Color(0x1a0a3a);
+    scene.fog = new THREE.FogExp2(0x24104a, low ? 0.010 : 0.007);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = low ? 1.05 : 1.18;
 
     const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 180);
     const cam = { lookX: 0, lookZ: 0, shake: 0, zoom: 0, intro: 1, hitstop: 0 };
 
     const tex = makeTextures();
-    scene.add(new THREE.HemisphereLight(0xffe2c8, 0x1a2438, 0.72));
-    const key = new THREE.DirectionalLight(0xffd2a8, 1.85);
+    scene.add(new THREE.HemisphereLight(0xffd6f0, 0x2a1860, 0.95));
+    const key = new THREE.DirectionalLight(0xfff0d0, 2.15);
     key.position.set(-10, 22, 12);
     key.castShadow = !low;
     if (!low) {
@@ -97,7 +112,10 @@ export function createStage(canvas, quality) {
         key.shadow.camera.far = 60;
     }
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0x8eb4ff, 0.45);
+    const fill = new THREE.DirectionalLight(0x7ad7ff, 0.7);
+    const magenta = new THREE.DirectionalLight(0xff5ad2, 0.35);
+    magenta.position.set(-14, 8, 10);
+    scene.add(magenta);
     fill.position.set(12, 10, -14);
     scene.add(fill);
 
@@ -119,6 +137,16 @@ export function createStage(canvas, quality) {
         return mesh;
     });
 
+    const ropeDipPool = [0, 1, 2, 3].map(() => {
+        const dip = new THREE.Mesh(
+            new THREE.SphereGeometry(0.22, 8, 6),
+            toon(0xffe7a8, { emissive: 0x6a4810, emissiveIntensity: 0.2 })
+        );
+        dip.scale.set(1.6, 0.45, 0.7);
+        dip.visible = false;
+        scene.add(dip);
+        return dip;
+    });
     const daggerPool = [];
     const coinPool = [];
     const runePool = [];
@@ -217,14 +245,20 @@ export function createStage(canvas, quality) {
 
         const intro = cam.intro;
         const shake = cam.shake;
+        const fly = intro * intro;
         camera.position.set(
-            cam.lookX * 0.35 + Math.sin(time * 0.12) * 0.35 + (Math.random() - 0.5) * shake,
-            18.4 + intro * 5.5 - cam.zoom * 1.6,
-            26.5 + intro * 5 - cam.zoom * 2.2
+            cam.lookX * 0.35 + Math.sin(time * 0.12) * 0.25 + (Math.random() - 0.5) * shake + fly * 10,
+            17.6 + fly * 8 - cam.zoom * 1.4,
+            25.5 + fly * 10 - cam.zoom * 2
         );
-        camera.lookAt(cam.lookX * 0.55, 4.6 - intro * 0.4, cam.lookZ);
+        camera.lookAt(cam.lookX * 0.45, 5.2 - fly * 1.2, cam.lookZ);
 
         world.tick(time, dt, crowdMood);
+        const bulbs = scene.userData.bulbs;
+        if (bulbs) {
+            const phase = Math.floor(time * 6) % 3;
+            bulbs.material.color.setHSL((phase * 0.12 + 0.08) % 1, 0.85, 0.62);
+        }
         crowdMood = Math.max(0, crowdMood - dt * 0.7);
 
         if (snap) updateActors(snap, dt);
@@ -262,7 +296,19 @@ export function createStage(canvas, quality) {
             rig.group.position.set(worldX(walker.x), y, laneZ(walker.lane));
             poseWalker(rig, walker, dt, walker.id);
             if (rig.gauge && walker.player) updateGauge(rig.gauge, walker, snap);
+            if (walker.mood !== "falling" && walker.mood !== "eliminated") {
+                const dip = ropeDipPool[walker.id];
+                if (dip) {
+                    dip.visible = true;
+                    dip.position.set(worldX(walker.x), sag(walker.x) - 0.16, laneZ(walker.lane));
+                    dip.scale.y = 1 + Math.abs(walker.lean || 0) * 0.4;
+                }
+            }
         }
+        ropeDipPool.forEach((dip, i) => {
+            const walker = (snap.walkers || []).find(w => w.id === i);
+            if (!walker || walker.mood === "falling" || walker.mood === "eliminated") dip.visible = false;
+        });
 
         const daggers = snap.daggers || [];
         syncPool(daggerPool, daggers.length, makeDagger);
@@ -380,8 +426,10 @@ export function createStage(canvas, quality) {
         rig.legL.rotation.x = stride * (moving ? 0.7 : 0.12);
         rig.legR.rotation.x = -stride * (moving ? 0.7 : 0.12);
         const balance = 0.85 + Math.sin(time * 2.6 + id) * 0.16;
-        rig.armL.rotation.z = balance + (walker.lean || 0) * 0.4;
-        rig.armR.rotation.z = -balance + (walker.lean || 0) * 0.4;
+        rig.armL.rotation.z = balance + (walker.lean || 0) * 0.55;
+        rig.armR.rotation.z = -balance + (walker.lean || 0) * 0.55;
+        if (rig.pole) rig.pole.rotation.x = (walker.lean || 0) * 0.35;
+        if (walker.wobbling) rig.group.position.y += Math.sin(time * 18) * 0.04;
         rig.group.rotation.y = walker.facing < 0 ? Math.PI : 0;
         rig.group.rotation.z = (walker.lean || 0) * 0.55;
         rig.group.rotation.x = 0;
@@ -479,10 +527,15 @@ export function createStage(canvas, quality) {
             } else if (ev.kind === "bump") {
                 cam.shake = 0.22;
                 burst(x, y, z, 0xe8d2b0, 8);
-            } else if (ev.kind === "finish") {
+            } else             if (ev.kind === "finish") {
                 crowdMood = 1;
                 cam.zoom = 0.5;
                 burst(worldX(1) - 1.2, 7.1, z, 0xffe0a0, 16);
+                burst(worldX(1) - 1.2, 8.2, z, 0xff5ad2, 14);
+                burst(worldX(1) - 1.2, 8.6, z, 0x7ad7ff, 12);
+            } else if (ev.kind === "save") {
+                cam.hitstop = 0.12;
+                burst(x, y, z, 0xfff1b0, 10);
             } else if (ev.kind === "respawn") {
                 burst(worldX(0), 6.4, z, 0xffe6c4, 8);
             } else if (ev.kind === "launch") {
@@ -503,10 +556,18 @@ export function createStage(canvas, quality) {
 
     function setIntro() { cam.intro = 1; }
     function dispose() { renderer.dispose(); }
+    function perf() {
+        return {
+            calls: renderer.info.render.calls,
+            triangles: renderer.info.render.triangles,
+            textures: renderer.info.memory.textures,
+            geometries: renderer.info.memory.geometries
+        };
+    }
 
     resize();
     idleActors(0.016);
-    return { render, handleEvents, setIntro, dispose, resize };
+    return { render, handleEvents, setIntro, dispose, resize, perf };
 }
 
 function buildWorld(scene, tex, low) {
@@ -557,16 +618,20 @@ function buildWorld(scene, tex, low) {
     under2.position.set(-8, -10, 2);
     scene.add(under2);
 
-    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xd2b48a, roughness: 0.62 });
+    addCanopy(scene, low);
+    addMarquee(scene);
+    const ropeDips = [];
+    const ropeMat = toon(0xfff3c4, { emissive: 0xaa7020, emissiveIntensity: 0.45 });
     for (let lane = 0; lane < 4; lane++) {
         const points = [];
         for (let i = 0; i <= 28; i++) {
             const x = i / 28;
             points.push(new THREE.Vector3(worldX(x), sag(x), LANE_Z[lane]));
         }
-        const rope = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 48, 0.05, 5, false), ropeMat);
+        const rope = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 48, 0.07, 5, false), ropeMat);
         rope.castShadow = !low;
         scene.add(rope);
+        ropeDips.push(rope);
         for (const end of [0, 1]) {
             const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 7.2, 7), wood);
             post.position.set(worldX(end) + (end === 0 ? -1.15 : 1.15), 2.7, LANE_Z[lane]);
@@ -653,6 +718,7 @@ function buildWorld(scene, tex, low) {
         fogSheets.push(sheet);
     }
 
+    scene.userData.ropeDips = ropeDips;
     return {
         tick(time, dt, mood) {
             wheel.rotation.z += dt * 0.25;
@@ -680,6 +746,56 @@ function buildWorld(scene, tex, low) {
             fogSheets.forEach((sheet, i) => { sheet.position.x = Math.sin(time * 0.15 + i) * 2; });
         }
     };
+}
+
+function addCanopy(scene, low) {
+    const stripeA = toon(0xff3b6b);
+    const stripeB = toon(0xfff4d2);
+    for (let i = 0; i < 10; i++) {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.18, 28), i % 2 ? stripeA : stripeB);
+        panel.scale.z = 0.28;
+        panel.position.set(-22 + i * 5, 16.8 - Math.abs(i - 4.5) * 0.08, -13.5);
+        panel.rotation.z = (i - 4.5) * 0.02;
+        scene.add(panel);
+    }
+    const valance = new THREE.Mesh(new THREE.BoxGeometry(52, 0.7, 0.2), toon(0xffd24a, { emissive: 0x6a3a00, emissiveIntensity: 0.3 }));
+    valance.position.set(0, 15.6, -12.6);
+    scene.add(valance);
+    if (!low) {
+        const bulbs = new THREE.InstancedMesh(
+            new THREE.SphereGeometry(0.09, 6, 5),
+            new THREE.MeshBasicMaterial({ color: 0xfff1b0 }),
+            36
+        );
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < 36; i++) {
+            dummy.position.set(-17 + (i % 18) * 2, 15.4, i < 18 ? -12.4 : 12.6);
+            dummy.updateMatrix();
+            bulbs.setMatrixAt(i, dummy.matrix);
+        }
+        bulbs.userData.chase = true;
+        scene.add(bulbs);
+        scene.userData.bulbs = bulbs;
+    }
+}
+
+function addMarquee(scene) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#3a1058";
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillStyle = "#ffe27a";
+    ctx.font = "72px Bungee, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("HIGH WIRE", 256, 86);
+    const sign = new THREE.Mesh(
+        new THREE.PlaneGeometry(8.5, 2.1),
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) })
+    );
+    sign.position.set(0, 14.4, -12.4);
+    scene.add(sign);
 }
 
 function addKeep(scene, x, wood, stone, low) {
@@ -758,6 +874,7 @@ function makeCrowd(low) {
             seats.forEach((seat, i) => {
                 const y = seat.y + Math.sin(time * 3 + i) * (0.03 + mood * 0.16);
                 dummy.position.set(seat.x, y, seat.z);
+            dummy.rotation.y = Math.sin(time * 2 + i) * 0.15;
                 dummy.updateMatrix();
                 mesh.setMatrixAt(i, dummy.matrix);
                 dummy.position.set(seat.x, y + 0.48, seat.z);
@@ -810,10 +927,10 @@ function makeLauncher(lane, z, tex, low) {
 
 function makeWalker(index, tex) {
     const group = new THREE.Group();
-    const clothColor = [0x3c2c28, 0x5a3028, 0x243c34, 0x3a3048][index];
-    const cloth = new THREE.MeshStandardMaterial({ map: tex.cloth, color: clothColor, roughness: 0.7 });
-    const accent = new THREE.MeshStandardMaterial({ color: COLORS[index], roughness: 0.48 });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xe8c8a4, roughness: 0.55 });
+    const clothColor = [0xc4283a, 0xfff4e0, 0x1f6fbf, 0x6d3cc9][index];
+    const cloth = toon(clothColor);
+    const accent = toon(COLORS[index]);
+    const skin = toon(0xffd7b0);
 
     const hips = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.2), cloth);
     hips.position.y = 0.5;
@@ -827,7 +944,14 @@ function makeWalker(index, tex) {
     const legR = limb(cloth, 0.08);
     const armL = arm(skin, -0.24);
     const armR = arm(skin, 0.24);
-    group.add(hips, torso, head, legL, legR, armL, armR);
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), toon(0x1a1020));
+    const eyeR = eyeL.clone();
+    eyeL.position.set(-0.05, 1.18, 0.13);
+    eyeR.position.set(0.05, 1.18, 0.13);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 2.15, 6), toon(0xffe08a, { emissive: 0x5a3a08, emissiveIntensity: 0.2 }));
+    pole.rotation.z = Math.PI / 2;
+    pole.position.set(0, 0.98, 0.2);
+    group.add(hips, torso, head, legL, legR, armL, armR, eyeL, eyeR, pole);
 
     let cape = null;
     let scarf = null;
@@ -846,10 +970,10 @@ function makeWalker(index, tex) {
         cape.position.set(0, 0.68, -0.18);
         group.add(cape);
     } else {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.8, 6), accent);
-        pole.rotation.z = Math.PI / 2;
-        pole.position.set(0, 0.98, 0.16);
-        group.add(pole);
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.03, 6, 10), accent);
+        band.position.y = 1.28;
+        band.rotation.x = Math.PI / 2;
+        group.add(band);
     }
 
     const shield = new THREE.Mesh(
@@ -888,7 +1012,7 @@ function makeWalker(index, tex) {
     group.add(gauge);
 
     group.scale.setScalar(2.15);
-    return { group, legL, legR, armL, armR, shield, flash, haste, shieldIcon, ring, cape, scarf, gauge, wobble: 0, pendingLand: false };
+    return { group, legL, legR, armL, armR, shield, flash, haste, shieldIcon, ring, cape, scarf, gauge, pole, wobble: 0, pendingLand: false };
 }
 
 function makeBalanceGauge() {

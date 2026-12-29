@@ -69,9 +69,10 @@ export function createAudio() {
             const g = ctx.createGain();
             osc.type = "sine";
             osc2.type = "triangle";
-            osc.frequency.value = 55;
-            osc2.frequency.value = 82.5;
-            g.gain.value = 0.035;
+            osc.frequency.value = 196;
+            osc2.frequency.value = 247;
+            g.gain.value = 0.028;
+            this.calliope = true;
             osc.connect(g);
             osc2.connect(g);
             g.connect(master);

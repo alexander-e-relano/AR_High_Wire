@@ -68,3 +68,5 @@ The site files are in `publish/wwwroot`. GitHub Pages is deployed by `.github/wo
 ## Note
 
 Fan-made, inspired by a carnival tightrope minigame. Not affiliated with Valve.
+
+Heading type is Bungee and UI type is Nunito, both under the SIL Open Font License. License files sit beside the fonts in `wwwroot/fonts`.

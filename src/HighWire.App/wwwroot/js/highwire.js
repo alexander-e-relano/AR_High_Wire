@@ -180,6 +180,7 @@
             else if (ev.kind === "jump" && ev.walker === 0) audio.step();
         }
         window.highWireEvents = snap.events;
+        window.highWirePerf = () => stage?.perf?.();
     }
 
     function inputMask() {
