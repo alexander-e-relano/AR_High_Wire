@@ -10,7 +10,6 @@ Live build: https://alexander-e-relano.github.io/AR_High_Wire/
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
-| Move left / right | A / D or Left / Right | Left, Right |
 | Walk | A / D | Left, Right |
 | Lean | Hold Left / Right arrow | Lean L, Lean R |
 | Hop to the rope above | Q or Up, or click that rope | Hop up |

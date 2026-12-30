@@ -114,6 +114,10 @@ html, body {
     z-index: 5;
 }
 .fps[hidden] { display: none; }
+.shell:not(:has(#hud)) .fps {
+    top: auto;
+    bottom: 22px;
+}
 
 select, input[type="range"] { accent-color: #ff3b6b; }
 
@@ -523,9 +527,21 @@ button:focus-visible { outline: 2px solid #e7c9a0; outline-offset: 2px; }
 .howto .rules { margin: 0; }
 .howto .rules li { margin: 4px 0; }
 
-.results ol { padding-left: 22px; color: var(--ink); }
+.results {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.results ol {
+    padding-left: 22px;
+    color: var(--ink);
+    overflow: auto;
+    min-height: 0;
+    flex: 1 1 auto;
+}
 .results li { margin: 10px 0; }
 .results .sub { color: var(--muted); font-size: 14px; }
+.results .actions { flex: 0 0 auto; margin-top: 10px; }
 .stars { margin: 0; font-size: 22px; color: #ffe27a; letter-spacing: 0.12em; }
 
 .stage-list { display: grid; gap: 8px; margin: 12px 0; }
@@ -569,6 +585,13 @@ footer {
 
 #blazor-error-ui .dismiss { float: right; cursor: pointer; }
 
+@media (max-height: 680px) {
+    .results h1 { font-size: 28px; margin: 0; }
+    .results li { margin: 4px 0; }
+    .results .sub { font-size: 12px; }
+    .results .actions { margin-top: 8px; }
+}
+
 @media (max-height: 520px) {
     .panel {
         max-height: calc(100vh - 28px);
@@ -579,7 +602,7 @@ footer {
     .howto .rules li { margin: 2px 0; }
     .howto-tabs { margin: 6px 0 4px; }
     .check { margin: 6px 0; }
-    .fps { top: 78px; right: 8px; font-size: 10px; max-width: 168px; }
+    .fps { top: 108px; right: 8px; font-size: 10px; max-width: 168px; }
     .title-panel h1 { font-size: 32px; margin: 2px 0 4px; }
     .title-panel .lede { display: none; }
     .title-panel .meta-card { margin-top: 8px; }
