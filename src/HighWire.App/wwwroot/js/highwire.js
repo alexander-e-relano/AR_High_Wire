@@ -33,6 +33,11 @@
     let starting = false;
     let replay = false;
     let launched = null;
+    let testDraw = true;
+
+    function testing() {
+        return new URLSearchParams(location.search).get("test") === "1";
+    }
 
     const STEP = 1000 / 60;
     const OBJECTIVES = [
@@ -449,7 +454,7 @@
 
         if (countdown > 0) {
             if (paused) {
-                if (stage) stage.render(null, dt / 1000, false);
+                if (stage && testDraw) stage.render(null, dt / 1000, false);
                 return;
             }
             countdown -= dt / 1000;
@@ -466,8 +471,10 @@
                 audio.startAmbient();
                 stage.setIntro();
             }
-            const floats = stage.render(null, dt / 1000, false);
-            showFloaters(floats);
+            if (stage && testDraw) {
+                const floats = stage.render(null, dt / 1000, false);
+                showFloaters(floats);
+            }
             return;
         }
 
@@ -482,8 +489,10 @@
                 if (snap.phase === "ended") {
                     lastSnap = snap;
                     updateHud(snap);
-                    const floats = stage.render(snap, dt / 1000, true);
-                    showFloaters(floats);
+                    if (stage && testDraw) {
+                        const floats = stage.render(snap, dt / 1000, true);
+                        showFloaters(floats);
+                    }
                     finishRound(snap);
                     return;
                 }
@@ -492,7 +501,7 @@
             updateHud(snap);
         }
 
-        if (stage) {
+        if (stage && testDraw) {
             const floats = stage.render(lastSnap, dt / 1000, true);
             showFloaters(floats);
         }
@@ -850,4 +859,37 @@
     };
 
     window.highWireSnapshot = () => lastSnap;
+    if (testing()) {
+        window.highWireTest = {
+            skipCountdown() {
+                if (countdown > 0) countdown = 0.0001;
+            },
+            setDraw(on) { testDraw = !!on; },
+            fastForward(ticks, mask) {
+                if (!running || ended) return lastSnap;
+                if (countdown > 0) {
+                    countdown = 0;
+                    setCountdownLabel("");
+                    DotNet.invokeMethod("HighWire.App", "Begin", window.highWireSeed, stageIndex, difficulty);
+                    audio?.startAmbient();
+                    stage?.setIntro();
+                }
+                const steps = Math.max(0, Math.min(4000, ticks | 0));
+                const command = mask == null ? 2 : mask | 0;
+                let snap = lastSnap;
+                for (let i = 0; i < steps; i++) {
+                    snap = JSON.parse(DotNet.invokeMethod("HighWire.App", "Step", command));
+                    lastSnap = snap;
+                    react(snap);
+                    if (snap.phase === "ended") {
+                        updateHud(snap);
+                        finishRound(snap);
+                        return snap;
+                    }
+                }
+                if (snap) updateHud(snap);
+                return snap;
+            }
+        };
+    }
 })();
