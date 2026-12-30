@@ -64,7 +64,7 @@ public class BufferTests
         Assert.True(player.DashCooldownLeft > 0);
 
         StepTicks(sim, GameConstants.DashTicks + GameConstants.InputBufferTicks + 2);
-        Assert.InRange(player.X, afterDash - 0.001f, GameConstants.DashDistance + 0.02f);
+        Assert.InRange(player.X, afterDash - 0.001f, GameConstants.SpawnX(0) + GameConstants.DashDistance + 0.02f);
     }
 
     [Fact]

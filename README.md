@@ -48,7 +48,7 @@ Add `?seed=123` to the URL to replay the same dagger and coin pattern.
 - `HighWire.Core.Tests` — xUnit coverage for hits, shield timing and deflects, jump bounds, coins, dash, encore, bumps, pendulums, gusts, frays, runes, launchers, the timer, elimination, scoring ties, seed determinism, rival bounds, and the events the renderer consumes.
 - `docs/transformation-plan.md` — the review and plan written before this revision.
 
-Settings include quality (High/Low), mute, and volume. Phones start on Low.
+Settings include quality (High/Low), mute, SFX volume, music volume, and an optional frame-rate overlay. Phones start on Low. Music and effects are original procedural WebAudio and start after the first click.
 
 ## Run and test
 

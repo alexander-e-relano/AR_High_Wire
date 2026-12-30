@@ -21,7 +21,7 @@ public class OverhaulTests
             sim.Step();
         }
 
-        Assert.InRange(player.X, GameConstants.DashDistance - 0.001f, GameConstants.DashDistance + 0.001f);
+        Assert.InRange(player.X, GameConstants.SpawnX(0) + GameConstants.DashDistance - 0.001f, GameConstants.SpawnX(0) + GameConstants.DashDistance + 0.001f);
         var landed = player.X;
 
         sim.SetPlayerCommand(new PlayerCommand(0, false, false, false, true));
@@ -193,7 +193,8 @@ public class OverhaulTests
             control.Step();
         }
 
-        Assert.True(player.X - start > control.Walkers[0].X + 0.01f);
+        var controlStart = GameConstants.SpawnX(0);
+        Assert.True(player.X - start > control.Walkers[0].X - controlStart + 0.01f);
     }
 
     [Fact]

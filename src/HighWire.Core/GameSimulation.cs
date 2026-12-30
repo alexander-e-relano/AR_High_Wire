@@ -148,7 +148,7 @@ public sealed class GameSimulation
         var rows = Walkers.Select(w =>
         {
             var finished = w.Mood == WalkerMood.Finished;
-            var objective = w.IsPlayer && ProgressRules.ObjectiveMet(StageInfo, w, coinsLeft, finished);
+            var objective = w.IsPlayer && ProgressRules.ObjectiveMet(StageInfo, w, coinsLeft, finished, _schedule.Coins.Count);
             var stars = w.IsPlayer ? ProgressRules.Stars(finished, w.Falls, objective) : 0;
             var clear = w.IsPlayer && finished ? ProgressRules.ClearBonus(Stage, Difficulty) : 0;
             return new WalkerResult(
@@ -422,6 +422,7 @@ public sealed class GameSimulation
                 walker.Lane = walker.JumpToLane;
                 walker.Mood = WalkerMood.Running;
                 walker.LandedThisTick = true;
+                Emit(SimEventKind.Land, walker);
             }
             return;
         }
@@ -435,6 +436,21 @@ public sealed class GameSimulation
         {
             walker.Mood = WalkerMood.Ready;
         }
+
+        NoteStep(walker);
+    }
+
+    private void NoteStep(Walker walker)
+    {
+        var speed = Math.Abs(walker.Speed);
+        if (!walker.IsGrounded || speed < 0.02f)
+            return;
+        walker.StepTravel += speed * GameConstants.TickDuration;
+        var stride = Math.Clamp(0.036f - speed * 0.05f, 0.014f, 0.036f);
+        if (walker.StepTravel < stride)
+            return;
+        walker.StepTravel = 0f;
+        Emit(SimEventKind.Step, walker);
     }
 
     private static float Approach(float current, float target, float maxDelta)

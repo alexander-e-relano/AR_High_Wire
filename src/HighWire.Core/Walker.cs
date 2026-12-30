@@ -29,6 +29,7 @@ public sealed class Walker
         Skill = skill;
         Tries = GameConstants.StartingTries;
         Mood = WalkerMood.Ready;
+        X = GameConstants.SpawnX(index);
     }
 
     public int Index { get; }
@@ -78,6 +79,7 @@ public sealed class Walker
     public bool LandedThisTick { get; set; }
     public bool DashedThisTick { get; set; }
     public bool BumpedThisTick { get; set; }
+    public float StepTravel { get; set; }
 
     public bool IsSafe => Mood is WalkerMood.Finished or WalkerMood.Eliminated or WalkerMood.Falling;
     public bool IsGrounded => Mood is WalkerMood.Ready or WalkerMood.Running;
@@ -100,7 +102,7 @@ public sealed class Walker
 
     public void ResetToStart()
     {
-        X = 0f;
+        X = GameConstants.SpawnX(Index);
         Lane = HomeLane;
         JumpTicksLeft = 0;
         ShieldTicksLeft = 0;
@@ -120,6 +122,7 @@ public sealed class Walker
         LeanInput = 0;
         LastSpeed = 0;
         Speed = 0;
+        StepTravel = 0;
         Mood = WalkerMood.Ready;
         Facing = 1;
         PendingMove = 0;

@@ -21,14 +21,14 @@ public static class ProgressRules
         return Math.Clamp(Math.Max(currentUnlock, stageCleared + 1), 1, StageCatalog.StageCount);
     }
 
-    public static bool ObjectiveMet(StageInfo stage, Walker player, int coinsAvailable, bool finished)
+    public static bool ObjectiveMet(StageInfo stage, Walker player, int coinsAvailable, bool finished, int coinsInStage = 0)
     {
         if (!finished)
             return false;
         return stage.Index switch
         {
             2 => !player.UsedShield,
-            3 => coinsAvailable == 0 && player.Coins > 0,
+            3 => coinsInStage > 0 && player.Coins >= coinsInStage && coinsAvailable == 0,
             _ => player.Falls == 0
         };
     }

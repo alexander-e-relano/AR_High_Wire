@@ -18,7 +18,7 @@ public class SimulationTests
 
         StepUntil(sim, () => player.Mood == WalkerMood.Ready, 120);
 
-        Assert.Equal(0f, player.X);
+        Assert.Equal(GameConstants.SpawnX(player.Index), player.X);
         Assert.Equal(player.HomeLane, player.Lane);
         Assert.Equal(2, player.Tries);
         Assert.Equal(RoundPhase.Running, sim.Phase);

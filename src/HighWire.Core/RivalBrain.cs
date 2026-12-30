@@ -53,7 +53,7 @@ public sealed class RivalBrain
             _committed = false;
         }
 
-        var move = self.X < 0.92f ? 1 : 0;
+        var move = self.X < 1f ? 1 : 0;
         if (sim.Tick - _seenThreatTick < _reactionTicks)
             return new PlayerCommand(move, false, false, false);
 
@@ -119,9 +119,9 @@ public sealed class RivalBrain
 
         if (found)
             return 1;
-        if (sim.OnFray(self) && self.X < 0.98f)
+        if (sim.OnFray(self) && self.X < 1f)
             return 1;
-        return self.X < 0.98f ? 1 : 0;
+        return self.X < 1f ? 1 : 0;
     }
 
     private static (int Lane, float TimeToHit)? FindThreat(Walker self, GameSimulation sim)

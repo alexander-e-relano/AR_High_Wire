@@ -99,18 +99,31 @@ html, body {
 
 .fps {
     position: absolute;
-    left: 12px;
-    bottom: 28px;
-    font-size: 12px;
-    color: rgba(243, 230, 212, 0.75);
+    right: 12px;
+    top: 118px;
+    left: auto;
+    bottom: auto;
+    max-width: min(220px, 42vw);
+    padding: 4px 7px;
+    font-size: 11px;
+    line-height: 1.3;
+    color: #fff6e4;
+    background: rgba(20, 8, 40, 0.78);
+    border: 1px solid rgba(255, 226, 122, 0.45);
     pointer-events: none;
+    z-index: 5;
 }
+.fps[hidden] { display: none; }
 
 select, input[type="range"] { accent-color: #ff3b6b; }
 
 .panel {
     position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
     width: min(560px, calc(100vw - 32px));
+    max-width: calc(100vw - 16px);
     max-height: calc(100vh - 88px);
     overflow: auto;
     padding: 24px 26px 20px;
@@ -384,7 +397,7 @@ button:focus-visible { outline: 2px solid #e7c9a0; outline-offset: 2px; }
 .hint {
     position: absolute;
     left: 50%;
-    bottom: 100px;
+    bottom: 112px;
     transform: translateX(-50%);
     margin: 0;
     padding: 4px 12px;
@@ -392,6 +405,8 @@ button:focus-visible { outline: 2px solid #e7c9a0; outline-offset: 2px; }
     color: #fff6e4;
     pointer-events: none;
     transition: opacity 0.6s ease;
+    max-width: min(420px, calc(100% - 340px));
+    text-align: center;
 }
 .hint.fade { opacity: 0; }
 
@@ -489,7 +504,24 @@ button:focus-visible { outline: 2px solid #e7c9a0; outline-offset: 2px; }
     font-size: 22px;
 }
 
-.pause .panel { position: relative; }
+.pause .panel {
+    position: relative;
+    left: auto;
+    top: auto;
+    transform: none;
+}
+
+.howto { overflow: hidden; width: min(620px, calc(100vw - 24px)); }
+.howto-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.howto-head h1 { margin: 0; }
+.howto-tabs { display: flex; gap: 8px; margin: 10px 0 6px; }
+.howto .rules { margin: 0; }
+.howto .rules li { margin: 4px 0; }
 
 .results ol { padding-left: 22px; color: var(--ink); }
 .results li { margin: 10px 0; }
@@ -542,6 +574,12 @@ footer {
         max-height: calc(100vh - 28px);
         padding: 12px 16px 12px;
     }
+    .howto h1 { font-size: 24px; }
+    .howto .rules { font-size: 13px; line-height: 1.25; }
+    .howto .rules li { margin: 2px 0; }
+    .howto-tabs { margin: 6px 0 4px; }
+    .check { margin: 6px 0; }
+    .fps { top: 78px; right: 8px; font-size: 10px; max-width: 168px; }
     .title-panel h1 { font-size: 32px; margin: 2px 0 4px; }
     .title-panel .lede { display: none; }
     .title-panel .meta-card { margin-top: 8px; }
@@ -606,4 +644,11 @@ body.touch-on .balance em { font-size: 11px; line-height: 14px; }
     .meta-card { grid-template-columns: 1fr; }
     h1 { font-size: 34px; }
     footer { font-size: 10px; padding: 0 8px; }
+    .fps { top: 86px; }
+}
+
+@media (max-width: 420px) and (min-height: 521px) {
+    .howto { width: calc(100vw - 16px); padding: 14px 14px 12px; }
+    .howto h1 { font-size: 28px; }
+    .howto .rules { font-size: 14px; line-height: 1.3; }
 }

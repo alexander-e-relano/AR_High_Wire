@@ -32,28 +32,38 @@
     else if (_screen == "howto")
     {
         <section class="panel howto">
-            <h1>How to play</h1>
-            <button class="primary" @onclick='() => Go("title")'>Back</button>
-            <h2>Controls</h2>
-            <ul class="rules">
-                <li>Walk: A / D, or the Left and Right touch buttons</li>
-                <li>Lean: hold Left or Right arrow, or Lean L / Lean R. Lean against the tilt.</li>
-                <li>Hop up: Q, Up, or click the rope above</li>
-                <li>Hop down: S, Space, or click the rope below</li>
-                <li>Shield: W or Shift. Lasts 2 seconds, then cools down for 12.</li>
-                <li>Dash: E. Bursts forward and cools down for 6 seconds.</li>
-                <li>Encore: R, once per round</li>
-                <li>Pause: Esc. Restart is on the pause card.</li>
-            </ul>
-            <h2>The crossing</h2>
-            <ul class="rules">
-                <li>Reach the right platform before 60 seconds. Finishers wait there safely.</li>
-                <li>A launcher winds up and lights a rope about a second before a blade flies toward you.</li>
-                <li>Past the warning mark you wobble. Past the limit you fall and lose a try.</li>
-                <li>Pendulums mark a rope, then strike. Gusts push you back. Frayed stretches slow you down.</li>
-                <li>Coins are worth 40. Each remaining try is worth 200. The first finisher earns 200, split on a tie.</li>
-                <li>Stars: finish, finish with no fall, and the stage objective.</li>
-            </ul>
+            <div class="howto-head">
+                <h1>How to play</h1>
+                <button class="primary" @onclick='() => Go("title")'>Back</button>
+            </div>
+            <div class="howto-tabs">
+                <button class="@(_howtoTab == "controls" ? "primary" : "")" @onclick='() => _howtoTab = "controls"'>Controls</button>
+                <button class="@(_howtoTab == "crossing" ? "primary" : "")" @onclick='() => _howtoTab = "crossing"'>The crossing</button>
+            </div>
+            @if (_howtoTab == "controls")
+            {
+                <ul class="rules">
+                    <li>Walk: A / D, or Left and Right</li>
+                    <li>Lean: hold arrows, or Lean L / Lean R, against the tilt</li>
+                    <li>Hop up: Q, Up, or click the rope above</li>
+                    <li>Hop down: S, Space, or click the rope below</li>
+                    <li>Shield: W or Shift. 2 seconds, then 12 seconds cooldown</li>
+                    <li>Dash: E. Burst forward, 6 second cooldown</li>
+                    <li>Encore: R, once per round</li>
+                    <li>Pause: Esc. Restart is on the pause card</li>
+                </ul>
+            }
+            else
+            {
+                <ul class="rules">
+                    <li>Reach the right platform before 60 seconds</li>
+                    <li>A lit rope means a blade is about to fly</li>
+                    <li>Past the warning mark you wobble. Past the limit you fall</li>
+                    <li>Pendulums strike, gusts push, frayed rope slows you</li>
+                    <li>Coins are 40. Each try left is 200. First finish is 200</li>
+                    <li>Stars: finish, no fall, and the stage objective</li>
+                </ul>
+            }
         </section>
     }
     else if (_screen == "stages")
@@ -96,8 +106,11 @@
                 </select>
             </label>
             <label class="check"><input type="checkbox" checked="@_muted" @onchange="ToggleMute" /> Mute</label>
-            <label class="check">Volume
-                <input type="range" min="0" max="1" step="0.05" value="@_volume" @onchange="ChangeVolume" />
+            <label class="check">SFX volume
+                <input id="sfx-volume" type="range" min="0" max="1" step="0.05" value="@_volume" @onchange="ChangeVolume" />
+            </label>
+            <label class="check">Music volume
+                <input id="music-volume" type="range" min="0" max="1" step="0.05" value="@_music" @onchange="ChangeMusic" />
             </label>
             <p class="note">Progress stays in this browser. Nothing is sent to a server.</p>
             <button class="primary" @onclick='() => Go("title")'>Back</button>
@@ -161,7 +174,6 @@
         <div class="stage-intro" id="stage-intro" hidden></div>
         <div class="countdown" id="countdown" hidden></div>
         <div class="floaters" id="floaters"></div>
-        <div class="fps" id="fps"></div>
         <div class="pause" id="pause" hidden>
             <div class="panel pause-card">
                 <h1>Paused</h1>
@@ -193,7 +205,7 @@
             </ol>
             <p class="best">Personal best @_bestScore@(_bestTime is null ? "" : $" · best finish {_bestTime:0.0}s")</p>
             <div class="actions">
-                <button class="primary" @onclick='() => Go("play")'>Restart</button>
+                <button class="primary" @onclick="Replay">Restart</button>
                 <button @onclick='() => Go("stages")'>Stages</button>
                 <button @onclick='() => Go("title")'>Title</button>
             </div>
@@ -203,6 +215,7 @@
     <div class="rotate" id="rotate" hidden>
         <p>Rotate your phone to landscape.</p>
     </div>
+    <div class="fps" id="fps" hidden></div>
     <footer>Fan-made, inspired by a carnival tightrope minigame. Not affiliated with Valve.</footer>
 </div>
 
@@ -217,6 +230,8 @@
     private int _difficulty = 1;
     private bool _muted;
     private double _volume = 0.7;
+    private double _music = 0.55;
+    private string _howtoTab = "controls";
     private DotNetObjectReference<Home>? _self;
     private bool _booted;
     private List<ResultRow> _results = new();
@@ -232,8 +247,10 @@
         _showFps = boot.ShowFps;
         _touchLikely = boot.TouchLikely;
         _quality = boot.Quality;
+        _difficulty = boot.Difficulty;
         _muted = boot.Muted;
         _volume = boot.Volume;
+        _music = boot.Music;
         _booted = true;
         var hash = await JS.InvokeAsync<string>("highWire.readHash");
         if (hash is "play" or "howto" or "settings" or "stages" or "awards")
@@ -282,6 +299,12 @@
         await JS.InvokeVoidAsync("highWire.start", _showTouch, _showFps);
     }
 
+    private async Task Replay()
+    {
+        await JS.InvokeVoidAsync("highWire.markReplay");
+        await Go("play");
+    }
+
     private async Task ToggleTouch(ChangeEventArgs e)
     {
         _showTouch = e.Value is true;
@@ -310,6 +333,12 @@
     {
         _volume = double.TryParse(e.Value?.ToString(), out var value) ? value : 0.7;
         await JS.InvokeVoidAsync("highWire.setVolume", _volume);
+    }
+
+    private async Task ChangeMusic(ChangeEventArgs e)
+    {
+        _music = double.TryParse(e.Value?.ToString(), out var value) ? value : 0.55;
+        await JS.InvokeVoidAsync("highWire.setMusicVolume", _music);
     }
 
     [JSInvokable]
@@ -358,6 +387,15 @@
         await Go("title");
     }
 
+    [JSInvokable]
+    public async Task OnHashScreen(string screen)
+    {
+        var next = string.IsNullOrWhiteSpace(screen) ? "title" : screen;
+        if (next == _screen) return;
+        if (next is "title" or "howto" or "settings" or "stages" or "awards" or "play")
+            await Go(next);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_booted)
@@ -373,8 +411,10 @@
         public bool ShowFps { get; set; }
         public bool TouchLikely { get; set; }
         public string Quality { get; set; } = "high";
+        public int Difficulty { get; set; } = 1;
         public bool Muted { get; set; }
         public double Volume { get; set; }
+        public double Music { get; set; }
     }
 
     private sealed class ResultRow

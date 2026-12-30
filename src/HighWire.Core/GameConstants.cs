@@ -12,6 +12,20 @@ public static class GameConstants
     public const int PlayerIndex = 0;
     public const int StartingTries = 3;
 
+    /// <summary>
+    /// Small start-line stagger so the four walkers do not share one silhouette.
+    /// Lanes already separate them; the offset stays short so the race stays even.
+    /// Finish remains X &gt;= 1, and walk speed is unchanged.
+    /// </summary>
+    public static float SpawnX(int walkerIndex) => walkerIndex switch
+    {
+        1 => 0f,
+        0 => 0.012f,
+        2 => 0.024f,
+        3 => 0.036f,
+        _ => 0f
+    };
+
     public const int CoinValue = 40;
     public const int TryBonus = 200;
     public const int FirstPlaceBonus = 200;

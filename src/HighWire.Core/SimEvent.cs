@@ -22,7 +22,9 @@ public enum SimEventKind
     Wobble,
     Save,
     BalanceFall,
-    Combo
+    Combo,
+    Land,
+    Step
 }
 
 public readonly record struct SimEvent(

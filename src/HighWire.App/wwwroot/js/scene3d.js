@@ -5,7 +5,7 @@ import { UnrealBloomPass } from "./vendor/addons/postprocessing/UnrealBloomPass.
 import { OutputPass } from "./vendor/addons/postprocessing/OutputPass.js";
 import { mergeGeometries } from "./vendor/addons/utils/BufferGeometryUtils.js";
 
-const LANE_Z = [-5.2, -1.75, 1.75, 5.2];
+const LANE_Z = [-7.4, -2.5, 2.5, 7.4];
 const ROPE_Y = 6.15;
 const SPAN = 36;
 const COLORS = [0xfff1c8, 0xff6b6b, 0x3ec6ff, 0xc084fc];
@@ -28,6 +28,19 @@ function toonGradient() {
 const TOON = toonGradient();
 function toon(color, extras = {}) {
     return new THREE.MeshToonMaterial({ color, gradientMap: TOON, ...extras });
+}
+
+function paintGradient(geo, inner, outer) {
+    const pos = geo.attributes.position;
+    const colors = [];
+    let max = 1;
+    for (let i = 0; i < pos.count; i++) max = Math.max(max, Math.hypot(pos.getX(i), pos.getY(i)));
+    for (let i = 0; i < pos.count; i++) {
+        const t = Math.min(1, Math.hypot(pos.getX(i), pos.getY(i)) / max);
+        const shade = inner + (outer - inner) * t;
+        colors.push(shade, shade * 0.92, shade);
+    }
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
 }
 
 function worldX(x) { return -SPAN / 2 + x * SPAN; }
@@ -135,14 +148,14 @@ export function createStage(canvas, quality) {
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x16082e);
-    scene.fog = new THREE.FogExp2(0x2a1458, low ? 0.014 : 0.01);
+    scene.fog = new THREE.FogExp2(low ? 0x24104a : 0x2a1458, low ? 0.02 : 0.01);
 
     const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 220);
     const cam = { lookX: 0, lookZ: 0, shake: 0, zoom: 0, intro: 1, hitstop: 0, view: "play" };
 
     const tex = makeTextures();
-    scene.add(new THREE.HemisphereLight(0xffd6f4, 0x3a1868, 1.05));
-    const key = new THREE.DirectionalLight(0xffe6c0, 2.05);
+    scene.add(new THREE.HemisphereLight(low ? 0xffe8ff : 0xffd6f4, low ? 0x5a2878 : 0x3a1868, low ? 1.55 : 1.05));
+    const key = new THREE.DirectionalLight(0xffe6c0, low ? 1.7 : 2.05);
     key.position.set(-8, 20, 14);
     key.castShadow = !low;
     if (!low) {
@@ -154,7 +167,7 @@ export function createStage(canvas, quality) {
         key.shadow.camera.far = 70;
     }
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x7af0ff, 0.85);
+    const rim = new THREE.DirectionalLight(low ? 0x9af6ff : 0x7af0ff, low ? 1.2 : 0.85);
     rim.position.set(10, 8, -16);
     scene.add(rim);
     const magenta = new THREE.DirectionalLight(0xff5ad2, 0.55);
@@ -207,6 +220,25 @@ export function createStage(canvas, quality) {
     ropeDips.frustumCulled = false;
     scene.add(ropeDips);
     const dipDummy = new THREE.Object3D();
+    const blobShadow = new THREE.InstancedMesh(
+        new THREE.CircleGeometry(0.85, 12),
+        new THREE.MeshBasicMaterial({ color: 0x10061c, transparent: true, opacity: low ? 0.46 : 0.2, depthWrite: false }),
+        4
+    );
+    blobShadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    blobShadow.frustumCulled = false;
+    blobShadow.renderOrder = 1;
+    scene.add(blobShadow);
+    const blobDummy = new THREE.Object3D();
+    function setBlob(id, visible, x, z) {
+        if (!visible) blobDummy.scale.set(0, 0, 0);
+        else blobDummy.scale.set(low ? 2.4 : 1.8, low ? 1.5 : 1.15, 1);
+        blobDummy.position.set(x, -2.32, z);
+        blobDummy.rotation.x = -Math.PI / 2;
+        blobDummy.updateMatrix();
+        blobShadow.setMatrixAt(id, blobDummy.matrix);
+        blobShadow.instanceMatrix.needsUpdate = true;
+    }
     function setDip(id, visible, x, y, z, lean) {
         if (!visible) dipDummy.scale.set(0, 0, 0);
         else dipDummy.scale.set(4.2, 1.05 + Math.abs(lean || 0) * 0.4, 1.25);
@@ -331,6 +363,12 @@ export function createStage(canvas, quality) {
         if (view === "wide") {
             camera.position.set(0, 18.8, 40);
             camera.lookAt(0, 6.4, -1);
+        } else if (!snap) {
+            // Stay outside the open front of the tent. A higher camera sits above the roof
+            // and the name tags draw through it while the walkers stay hidden.
+            const pull = camera.aspect < 1.45 ? 6 : camera.aspect < 1.8 ? 2.5 : 0;
+            camera.position.set(-10.5, 16.2, 29.5 + pull);
+            camera.lookAt(-14.2, 5.9, 0);
         } else {
             camera.position.set(
                 cam.lookX * 0.22 + Math.sin(time * 0.12) * 0.12 + (Math.random() - 0.5) * shake + fly * 7,
@@ -367,11 +405,16 @@ export function createStage(canvas, quality) {
         return projectFloaters();
     }
 
+    const HOME_LANE = [1, 0, 2, 3];
+    const SPAWN_X = [0.012, 0, 0.024, 0.036];
     function idleActors(dt) {
         walkers.forEach((rig, i) => {
+            const x = SPAWN_X[i];
+            const z = LANE_Z[HOME_LANE[i]];
             rig.group.visible = true;
-            rig.group.position.set(worldX(0), sag(0) + 0.02, LANE_Z[i === 0 ? 1 : i === 1 ? 0 : i]);
+            rig.group.position.set(worldX(x), sag(x) + 0.02, z);
             poseWalker(rig, { mood: "ready", facing: 1, air: 0, fall: 0, shield: 0, grace: false, haste: 0, stagger: 0, flash: false, dashing: false }, dt, i);
+            setBlob(i, true, worldX(x), z);
         });
         launchers.forEach(l => {
             l.arm.rotation.z = -0.2;
@@ -396,6 +439,7 @@ export function createStage(canvas, quality) {
             rig.group.visible = !gone;
             if (gone) {
                 setDip(walker.id, false, 0, 0, 0, 0);
+                setBlob(walker.id, false, 0, 0);
                 continue;
             }
             const falling = walker.mood === "falling";
@@ -411,6 +455,7 @@ export function createStage(canvas, quality) {
             if (rig.gauge && walker.player) updateGauge(rig.gauge, walker, snap);
             if (rig.tag) rig.tag.visible = walker.mood !== "eliminated";
             const onRope = walker.mood !== "falling" && walker.mood !== "eliminated" && walker.mood !== "jumping";
+            setBlob(walker.id, walker.mood !== "falling", worldX(walker.x), laneZ(walker.lane));
             setDip(
                 walker.id,
                 onRope,
@@ -570,9 +615,9 @@ export function createStage(canvas, quality) {
         }
         if (rig.land > 0) {
             rig.land = Math.max(0, rig.land - dt * 4);
-            rig.group.scale.setScalar(2.95 * (1 - rig.land * 0.08));
+            rig.group.scale.setScalar(2.2 * (1 - rig.land * 0.08));
         } else {
-            rig.group.scale.setScalar(2.95);
+            rig.group.scale.setScalar(2.2);
         }
         if (walker.mood === "finished") {
             rig.armL.rotation.z = 2.3;
@@ -685,7 +730,7 @@ export function createStage(canvas, quality) {
                 if (rig) rig.grin = 1;
                 burst(x, y, z, 0xfff1b0, 10);
             } else if (ev.kind === "respawn") {
-                burst(worldX(0), 6.4, z, 0xffe6c4, 8);
+                burst(worldX(Math.max(0, Math.min(1, ev.x))), 6.4, z, 0xffe6c4, 8);
             } else if (ev.kind === "launch") {
                 burst(worldX(1) + 1.4, sag(1) + 0.4, z, 0xff8844, 6);
             } else if (ev.kind === "jump") {
@@ -736,6 +781,22 @@ export function createStage(canvas, quality) {
     function setView(view) { cam.view = view || "play"; }
     function dispose() {
         composer?.dispose();
+        const seen = new Set();
+        scene.traverse(obj => {
+            if (obj.geometry && !seen.has(obj.geometry)) {
+                seen.add(obj.geometry);
+                obj.geometry.dispose();
+            }
+            const material = obj.material;
+            if (!material) return;
+            const list = Array.isArray(material) ? material : [material];
+            for (const item of list) {
+                if (!item || item === OUTLINE || seen.has(item)) continue;
+                seen.add(item);
+                if (item.map && item.map !== TOON) item.map.dispose?.();
+                item.dispose?.();
+            }
+        });
         renderer.dispose();
     }
     function perf() {
@@ -959,7 +1020,9 @@ function addRing(scene, tex, low) {
     net.position.y = -1.55;
     scene.add(net);
 
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 24), toon(0x1a0a32));
+    const floorGeo = new THREE.CircleGeometry(30, 24);
+    paintGradient(floorGeo, 0.42, 1);
+    const floor = new THREE.Mesh(floorGeo, toon(0x1a0a32, { vertexColors: true }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -3.2;
     scene.add(floor);
@@ -1170,22 +1233,22 @@ function addPlatforms(scene, postMat, gold, cream, low) {
 }
 
 function addKeep(scene, x, label, gold, cream, low) {
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.48, 14.2), toon(0xfff1d0));
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.48, 17.2), toon(0xfff1d0));
     deck.position.set(x, 5.85, 0);
     deck.receiveShadow = !low;
     deck.castShadow = !low;
     scene.add(deck);
-    const skirt = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.7, 14.4), toon(0xff3b6b));
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.7, 17.4), toon(0xff3b6b));
     skirt.position.set(x, 5.35, 0);
     scene.add(skirt);
     const tower = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.4, 2.6), toon(0x3ec6ff));
-    tower.position.set(x + (x < 0 ? -1.5 : 1.5), 7.7, x < 0 ? -5.2 : 5.2);
+    tower.position.set(x + (x < 0 ? -1.5 : 1.5), 7.7, x < 0 ? -7.4 : 7.4);
     scene.add(tower);
     const roof = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.3, 6), toon(0xffe27a));
     roof.position.set(tower.position.x, 10.05, tower.position.z);
     scene.add(roof);
     const sign = makeMarquee(label, 3.4, 1.05);
-    sign.position.set(x, 8.3, x < 0 ? 6.4 : -6.4);
+    sign.position.set(x, 8.3, x < 0 ? 8.2 : -8.2);
     scene.add(sign);
 
     const bunting = new THREE.InstancedMesh(
@@ -1195,7 +1258,7 @@ function addKeep(scene, x, label, gold, cream, low) {
     );
     const dummy = new THREE.Object3D();
     for (let i = 0; i < 10; i++) {
-        dummy.position.set(x, 6.35, -6 + i * 1.3);
+        dummy.position.set(x, 6.35, -7.6 + i * 1.7);
         dummy.rotation.x = Math.PI;
         dummy.updateMatrix();
         bunting.setMatrixAt(i, dummy.matrix);
@@ -1552,7 +1615,7 @@ function makeWalker(index) {
     group.add(gauge);
 
     if (index === 0) [torso, head, pole].forEach(mesh => outlined(mesh, 1.08));
-    group.scale.setScalar(2.95);
+    group.scale.setScalar(2.2);
     return { group, legL, legR, armL, armR, shield, flash, haste, shieldIcon, ring, cape, scarf, gauge, pole, mouth, eyeL, eyeR, tag, wobble: 0, grin: 0, land: 0, pendingLand: false };
 }
 
