@@ -379,7 +379,14 @@
     function setPaused(next) {
         if (!running || ended) return;
         paused = next;
-        if (paused) clearHeldInput();
+        if (paused) {
+            // Keyboard state stays current on Escape so a key that is still held
+            // keeps walking after Resume. Blur and a hidden tab clear it, because
+            // the matching keyup may never arrive.
+            taps = { up: false, down: false, shield: false, dash: false, encore: false };
+            held.left = held.right = false;
+            heldLean.left = heldLean.right = false;
+        }
         audio?.setPaused(paused);
         DotNet.invokeMethod("HighWire.App", "SetPaused", paused);
         const overlay = document.getElementById("pause");
@@ -459,7 +466,7 @@
             }
             countdown -= dt / 1000;
             const n = Math.ceil(countdown);
-            const label = countdown > 0.35 ? String(Math.max(1, n)) : "GO";
+            const label = countdown > 0.35 ? String(Math.min(3, Math.max(1, n))) : "GO";
             if (label !== window.highWireCount) {
                 window.highWireCount = label;
                 audio.beep(label === "GO" ? "go" : "tick");
@@ -666,8 +673,8 @@
             });
             showFps = flag("fps");
             paintFps();
-            window.addEventListener("blur", () => setPaused(true));
-            document.addEventListener("visibilitychange", () => { if (document.hidden) setPaused(true); });
+            window.addEventListener("blur", () => { clearHeldInput(); setPaused(true); });
+            document.addEventListener("visibilitychange", () => { if (document.hidden) { clearHeldInput(); setPaused(true); } });
             window.addEventListener("resize", layoutGuard);
             window.addEventListener("hashchange", () => {
                 if (dotnet) dotnet.invokeMethodAsync("OnHashScreen", hashScreen());
@@ -758,7 +765,7 @@
             paused = false;
             ended = false;
             lastSnap = null;
-            countdown = 3.2;
+            countdown = 3;
             last = 0;
             acc = 0;
             fpsStamp = performance.now();
@@ -875,9 +882,10 @@
                     stage?.setIntro();
                 }
                 const steps = Math.max(0, Math.min(4000, ticks | 0));
-                const command = mask == null ? 2 : mask | 0;
+                const live = mask == null;
                 let snap = lastSnap;
                 for (let i = 0; i < steps; i++) {
+                    const command = live ? inputMask() : mask | 0;
                     snap = JSON.parse(DotNet.invokeMethod("HighWire.App", "Step", command));
                     lastSnap = snap;
                     react(snap);
